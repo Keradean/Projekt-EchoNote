@@ -1,0 +1,15 @@
+Fasse die folgende Vorlesung zusammen. Gib die Antwort in genau diesen drei Abschnitten:
+
+## Zusammenfassung
+(Fließtext oder Stichpunkte, nur belegte Inhalte.)
+
+## Erkannte Termine und Aufgaben
+(Nur wenn Datum und Uhrzeit eindeutig sind. Uneindeutige Termine hier NICHT als
+bestätigt aufführen, sondern in den nächsten Abschnitt.)
+
+## Unklare oder unsichere Stellen
+(Liste alle Stellen, deren Inhalt unbekannt oder nicht eindeutig ist — inklusive der
+[Unklare Passage]-Markierungen und der Aussagen, bei denen der Sprecher unsicher war.)
+
+TRANSKRIPT:
+---

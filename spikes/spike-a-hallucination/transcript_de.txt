@@ -1,0 +1,10 @@
+[00:00:05] Also, herzlich willkommen zur dritten Vorlesung. Heute geht es um Prozesse und Scheduling.
+[00:01:20] Ein Prozess ist ein Programm in Ausführung. Er besteht aus dem Programmcode, den aktuellen Registerwerten, dem Stack und dem Heap.
+[00:03:45] Wichtig für die Klausur ist der Unterschied zwischen einem Prozess und einem Thread. Ein Thread teilt sich den Adressraum mit anderen Threads desselben Prozesses. Ein Prozess dagegen hat seinen eigenen Adressraum.
+[00:07:10] Kommen wir zum Scheduling. Beim Round-Robin-Verfahren bekommt jeder Prozess ein festes Zeitquantum. In unserem Beispiel nehmen wir ein Quantum von 20 Millisekunden.
+[00:09:50] [Unklare Passage 00:09:50]
+[00:10:15] ... und deshalb ist die durchschnittliche Wartezeit bei First-Come-First-Served oft schlechter als bei Round Robin.
+[00:14:30] Zur Organisation: Die Klausur findet am 15. Mai um 10 Uhr in Hörsaal B statt. Bitte seid pünktlich.
+[00:15:40] Das Übungsblatt 3 müsst ihr abgeben, ähm, den genauen Termin schaue ich noch nach und stelle ihn ins Moodle. Ich glaube es ist nächste Woche, aber nagelt mich nicht darauf fest.
+[00:17:05] Noch ein Begriff: Ein Kontextwechsel ist der Vorgang, bei dem die CPU von einem Prozess auf einen anderen umschaltet. Das kostet Zeit, typischerweise [Unklare Passage 00:17:20]
+[00:18:00] Gut, das war es für heute. Nächste Woche geht es um Deadlocks.

@@ -1,0 +1,14 @@
+name: echonote_workspace
+publish_to: none
+environment:
+  sdk: ^3.12.0
+workspace:
+  - packages/common
+  - packages/domain
+  - packages/database
+  - packages/audio_engine
+  - packages/transcription
+  - packages/ai_engine
+  - packages/model_manager
+  - packages/export
+  - apps/desktop

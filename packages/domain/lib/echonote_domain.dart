@@ -1,0 +1,271 @@
+/// EchoNote — Domänenmodell: Entitäten, Interfaces, Policies (framework-frei).
+///
+/// Baut auf `docs/architecture/05-datenmodell.md` (v1) und `06-api-konzept.md`.
+/// Die frühere kombinierte `AiEngine` ist hier in `TranscriptionEngine` und
+/// `SummaryEngine` aufgeteilt, passend zu den Packages `transcription`/`ai_engine`.
+library;
+
+import 'package:echonote_common/echonote_common.dart';
+
+// Voll re-exportieren, damit Konsumenten von `domain` alle Basis-Typen
+// (Result/Ok/Err, AppError, ErrorCodes, IDs, Logging) ohne Zusatzimport haben.
+export 'package:echonote_common/echonote_common.dart';
+
+// ===========================================================================
+// Enums
+// ===========================================================================
+
+enum RecordingStatus { idle, recording, paused, stopping, finalizing, done, recovering }
+
+enum TranscriptionStatus {
+  pending,
+  inProgress,
+  transcribed,
+  qualityChecked,
+  indexed,
+  failed,
+  deadLetter,
+}
+
+enum ModelKind { whisper, llm }
+
+// ===========================================================================
+// Value Objects
+// ===========================================================================
+
+/// Rückverweis auf die Originalaufnahme (Kern der Nachvollziehbarkeit, Kap. 04/05).
+final class AudioRef {
+  const AudioRef({required this.segmentId, required this.offsetMs});
+  final SegmentId segmentId;
+  final int offsetMs;
+}
+
+// ===========================================================================
+// Entitäten (immutable, vgl. Kap. 05)
+// ===========================================================================
+
+final class Project {
+  const Project({
+    required this.id,
+    required this.name,
+    required this.createdAt,
+    required this.storagePath,
+    this.defaultLanguage = 'de',
+  });
+
+  final ProjectId id;
+  final String name;
+  final DateTime createdAt;
+  final String storagePath;
+  final String defaultLanguage;
+}
+
+final class Recording {
+  const Recording({
+    required this.id,
+    required this.projectId,
+    required this.title,
+    required this.startedAt,
+    this.endedAt,
+    this.durationMs = 0,
+    this.status = RecordingStatus.idle,
+    this.sampleRate = 16000,
+    this.channels = 1,
+  });
+
+  final RecordingId id;
+  final ProjectId projectId;
+  final String title;
+  final DateTime startedAt;
+  final DateTime? endedAt;
+  final int durationMs;
+  final RecordingStatus status;
+  final int sampleRate;
+  final int channels;
+}
+
+final class Segment {
+  const Segment({
+    required this.id,
+    required this.recordingId,
+    required this.index,
+    required this.filePath,
+    required this.startMs,
+    required this.endMs,
+    this.byteSize = 0,
+    this.sha256,
+    this.finalized = false,
+    this.transcriptionStatus = TranscriptionStatus.pending,
+  });
+
+  final SegmentId id;
+  final RecordingId recordingId;
+  final int index;
+  final String filePath;
+  final int startMs;
+  final int endMs;
+  final int byteSize;
+  final String? sha256;
+  final bool finalized;
+  final TranscriptionStatus transcriptionStatus;
+}
+
+final class TranscriptSentence {
+  const TranscriptSentence({
+    required this.id,
+    required this.recordingId,
+    required this.segmentId,
+    required this.text,
+    required this.startMs,
+    required this.endMs,
+    required this.confidence,
+    required this.audioRef,
+    this.isUncertain = false,
+    this.model = '',
+    this.editedByUser = false,
+  });
+
+  final SentenceId id;
+  final RecordingId recordingId;
+  final SegmentId segmentId;
+  final String text;
+  final int startMs;
+  final int endMs;
+  final double confidence;
+  final AudioRef audioRef;
+  final bool isUncertain;
+  final String model;
+  final bool editedByUser;
+}
+
+final class Summary {
+  const Summary({
+    required this.id,
+    required this.recordingId,
+    required this.text,
+    required this.createdAt,
+    this.level = 'standard',
+    this.model = '',
+    this.basedOnTranscriptHash = '',
+  });
+
+  final SummaryId id;
+  final RecordingId recordingId;
+  final String text;
+  final DateTime createdAt;
+  final String level;
+  final String model;
+  final String basedOnTranscriptHash;
+}
+
+// ===========================================================================
+// Request-/Ergebnis-Formen (Kap. 06)
+// ===========================================================================
+
+final class TranscribeRequest {
+  const TranscribeRequest({
+    required this.segmentPath,
+    this.language = 'de',
+    this.model = '',
+    this.vad = true,
+  });
+  final String segmentPath;
+  final String language;
+  final String model;
+  final bool vad;
+}
+
+final class SummarizeRequest {
+  const SummarizeRequest({required this.recordingId, this.level = 'standard'});
+  final RecordingId recordingId;
+  final String level;
+}
+
+final class SearchHit {
+  const SearchHit({
+    required this.sentenceId,
+    required this.recordingId,
+    required this.snippet,
+    required this.audioRef,
+    required this.score,
+  });
+  final SentenceId sentenceId;
+  final RecordingId recordingId;
+  final String snippet;
+  final AudioRef audioRef;
+  final double score;
+}
+
+// ===========================================================================
+// Policies (Anti-Halluzination, Kap. 11/12)
+// ===========================================================================
+
+/// Entscheidet, ob ein Satz als unsicher gilt. Schwelle zentral, an echten
+/// Transkripten kalibrierbar (v1: eine Schwelle; feinere Stufen sind v2).
+final class ConfidencePolicy {
+  const ConfidencePolicy({this.uncertaintyThreshold = 0.6});
+  final double uncertaintyThreshold;
+
+  bool isUncertain(double confidence) => confidence < uncertaintyThreshold;
+}
+
+// ===========================================================================
+// Interfaces (Verträge — Implementierungen in den jeweiligen Packages)
+// ===========================================================================
+
+abstract interface class RecordingController {
+  Future<Result<void>> start(ProjectId project);
+  Future<Result<void>> pause();
+  Future<Result<void>> resume();
+  Future<Result<void>> stop();
+  Stream<RecordingStatus> status();
+}
+
+abstract interface class TranscriptionEngine {
+  Stream<TranscriptSentence> transcribe(TranscribeRequest req);
+}
+
+abstract interface class SummaryEngine {
+  Future<Result<Summary>> summarize(SummarizeRequest req);
+}
+
+abstract interface class ModelManager {
+  Future<Result<void>> load(ModelKind kind);
+  Future<Result<void>> unload(ModelKind kind);
+  ModelKind? get active;
+}
+
+abstract interface class Exporter {
+  Future<Result<String>> exportMarkdown(ProjectId project);
+  Future<Result<String>> exportJson(ProjectId project);
+}
+
+abstract interface class ProjectRepository {
+  Future<Result<void>> create(Project project);
+  Future<Result<Project?>> byId(ProjectId id);
+  Future<Result<List<Project>>> all();
+  Future<Result<void>> delete(ProjectId id);
+}
+
+abstract interface class RecordingRepository {
+  Future<Result<void>> upsert(Recording recording);
+  Future<Result<Recording?>> byId(RecordingId id);
+  Future<Result<List<Recording>>> byProject(ProjectId project);
+}
+
+abstract interface class SegmentRepository {
+  Future<Result<void>> upsert(Segment segment);
+  Future<Result<List<Segment>>> byRecording(RecordingId recording);
+  Future<Result<List<Segment>>> pending();
+}
+
+abstract interface class TranscriptRepository {
+  Future<Result<void>> upsertSentences(List<TranscriptSentence> sentences);
+  Future<Result<List<TranscriptSentence>>> byRecording(RecordingId recording);
+  Future<Result<List<SearchHit>>> search(String query);
+}
+
+abstract interface class SummaryRepository {
+  Future<Result<void>> upsert(Summary summary);
+  Future<Result<Summary?>> byRecording(RecordingId recording);
+}

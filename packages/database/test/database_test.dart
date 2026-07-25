@@ -1,0 +1,109 @@
+// Nur die öffentliche DB-API zeigen — vermeidet Namenskollision der
+// Drift-Row-Klassen (Project/Recording/…) mit den Domain-Entitäten.
+import 'package:echonote_database/echonote_database.dart'
+    show
+        EchoNoteDatabase,
+        DriftProjectRepository,
+        DriftRecordingRepository,
+        DriftSegmentRepository,
+        DriftTranscriptRepository;
+import 'package:echonote_domain/echonote_domain.dart';
+import 'package:test/test.dart';
+
+void main() {
+  late EchoNoteDatabase db;
+  setUp(() => db = EchoNoteDatabase.memory());
+  tearDown(() => db.close());
+
+  test('schemaVersion == 1', () {
+    expect(db.schemaVersion, 1);
+  });
+
+  test('Round-Trip Project→Recording→Segment→Sentences + FTS-Suche + Löschen',
+      () async {
+    final projects = DriftProjectRepository(db);
+    final recs = DriftRecordingRepository(db);
+    final segs = DriftSegmentRepository(db);
+    final tx = DriftTranscriptRepository(db);
+
+    const pid = ProjectId('p1');
+    const rid = RecordingId('r1');
+    const sid = SegmentId('s1');
+
+    expect(
+      (await projects.create(Project(
+        id: pid,
+        name: 'Vorlesung',
+        createdAt: DateTime(2026, 1, 1),
+        storagePath: '/tmp/p1',
+      )))
+          .isOk,
+      isTrue,
+    );
+    expect(
+      (await recs.upsert(Recording(
+        id: rid,
+        projectId: pid,
+        title: 'Vorlesung 3',
+        startedAt: DateTime(2026, 1, 1),
+      )))
+          .isOk,
+      isTrue,
+    );
+    expect(
+      (await segs.upsert(Segment(
+        id: sid,
+        recordingId: rid,
+        index: 0,
+        filePath: 'part_001.opus',
+        startMs: 0,
+        endMs: 300000,
+      )))
+          .isOk,
+      isTrue,
+    );
+
+    final s1 = TranscriptSentence(
+      id: const SentenceId('x1'),
+      recordingId: rid,
+      segmentId: sid,
+      text: 'Ein Prozess ist ein Programm in Ausführung.',
+      startMs: 1000,
+      endMs: 4000,
+      confidence: 0.95,
+      audioRef: const AudioRef(segmentId: sid, offsetMs: 1000),
+    );
+    final s2 = TranscriptSentence(
+      id: const SentenceId('x2'),
+      recordingId: rid,
+      segmentId: sid,
+      text: 'Round Robin nutzt ein festes Zeitquantum von 20 Millisekunden.',
+      startMs: 5000,
+      endMs: 8000,
+      confidence: 0.4,
+      audioRef: const AudioRef(segmentId: sid, offsetMs: 5000),
+      isUncertain: true,
+    );
+    expect((await tx.upsertSentences([s1, s2])).isOk, isTrue);
+
+    // Lesen (nach startMs sortiert)
+    final read = (await tx.byRecording(rid)).valueOrNull!;
+    expect(read.length, 2);
+    expect(read.first.text, contains('Prozess'));
+    expect(read.last.isUncertain, isTrue);
+
+    // FTS-Suche findet den passenden Satz + Audioref (für Sprung)
+    final hits = (await tx.search('Zeitquantum')).valueOrNull!;
+    expect(hits.length, 1);
+    expect(hits.first.sentenceId.value, 'x2');
+    expect(hits.first.audioRef.offsetMs, 5000);
+
+    // Idempotenz: erneutes Upsert überschreibt, kein Duplikat
+    expect((await tx.upsertSentences([s1])).isOk, isTrue);
+    expect((await tx.byRecording(rid)).valueOrNull!.length, 2);
+
+    // Löschen des Projekts
+    expect((await projects.delete(pid)).isOk, isTrue);
+    expect((await projects.byId(pid)).valueOrNull, isNull);
+  });
+}
