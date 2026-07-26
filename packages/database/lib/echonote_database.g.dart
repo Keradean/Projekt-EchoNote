@@ -1037,6 +1037,17 @@ class $SegmentsTable extends Segments with TableInfo<$SegmentsTable, Segment> {
         requiredDuringInsert: false,
         defaultValue: const Constant('pending'),
       );
+  static const VerificationMeta _transcriptionAttemptsMeta =
+      const VerificationMeta('transcriptionAttempts');
+  @override
+  late final GeneratedColumn<int> transcriptionAttempts = GeneratedColumn<int>(
+    'transcription_attempts',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1049,6 +1060,7 @@ class $SegmentsTable extends Segments with TableInfo<$SegmentsTable, Segment> {
     sha256,
     finalized,
     transcriptionStatus,
+    transcriptionAttempts,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1137,6 +1149,15 @@ class $SegmentsTable extends Segments with TableInfo<$SegmentsTable, Segment> {
         ),
       );
     }
+    if (data.containsKey('transcription_attempts')) {
+      context.handle(
+        _transcriptionAttemptsMeta,
+        transcriptionAttempts.isAcceptableOrUnknown(
+          data['transcription_attempts']!,
+          _transcriptionAttemptsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1186,6 +1207,10 @@ class $SegmentsTable extends Segments with TableInfo<$SegmentsTable, Segment> {
         DriftSqlType.string,
         data['${effectivePrefix}transcription_status'],
       )!,
+      transcriptionAttempts: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}transcription_attempts'],
+      )!,
     );
   }
 
@@ -1206,6 +1231,7 @@ class Segment extends DataClass implements Insertable<Segment> {
   final String? sha256;
   final bool finalized;
   final String transcriptionStatus;
+  final int transcriptionAttempts;
   const Segment({
     required this.id,
     required this.recordingId,
@@ -1217,6 +1243,7 @@ class Segment extends DataClass implements Insertable<Segment> {
     this.sha256,
     required this.finalized,
     required this.transcriptionStatus,
+    required this.transcriptionAttempts,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1233,6 +1260,7 @@ class Segment extends DataClass implements Insertable<Segment> {
     }
     map['finalized'] = Variable<bool>(finalized);
     map['transcription_status'] = Variable<String>(transcriptionStatus);
+    map['transcription_attempts'] = Variable<int>(transcriptionAttempts);
     return map;
   }
 
@@ -1250,6 +1278,7 @@ class Segment extends DataClass implements Insertable<Segment> {
           : Value(sha256),
       finalized: Value(finalized),
       transcriptionStatus: Value(transcriptionStatus),
+      transcriptionAttempts: Value(transcriptionAttempts),
     );
   }
 
@@ -1271,6 +1300,9 @@ class Segment extends DataClass implements Insertable<Segment> {
       transcriptionStatus: serializer.fromJson<String>(
         json['transcriptionStatus'],
       ),
+      transcriptionAttempts: serializer.fromJson<int>(
+        json['transcriptionAttempts'],
+      ),
     );
   }
   @override
@@ -1287,6 +1319,7 @@ class Segment extends DataClass implements Insertable<Segment> {
       'sha256': serializer.toJson<String?>(sha256),
       'finalized': serializer.toJson<bool>(finalized),
       'transcriptionStatus': serializer.toJson<String>(transcriptionStatus),
+      'transcriptionAttempts': serializer.toJson<int>(transcriptionAttempts),
     };
   }
 
@@ -1301,6 +1334,7 @@ class Segment extends DataClass implements Insertable<Segment> {
     Value<String?> sha256 = const Value.absent(),
     bool? finalized,
     String? transcriptionStatus,
+    int? transcriptionAttempts,
   }) => Segment(
     id: id ?? this.id,
     recordingId: recordingId ?? this.recordingId,
@@ -1312,6 +1346,7 @@ class Segment extends DataClass implements Insertable<Segment> {
     sha256: sha256.present ? sha256.value : this.sha256,
     finalized: finalized ?? this.finalized,
     transcriptionStatus: transcriptionStatus ?? this.transcriptionStatus,
+    transcriptionAttempts: transcriptionAttempts ?? this.transcriptionAttempts,
   );
   Segment copyWithCompanion(SegmentsCompanion data) {
     return Segment(
@@ -1329,6 +1364,9 @@ class Segment extends DataClass implements Insertable<Segment> {
       transcriptionStatus: data.transcriptionStatus.present
           ? data.transcriptionStatus.value
           : this.transcriptionStatus,
+      transcriptionAttempts: data.transcriptionAttempts.present
+          ? data.transcriptionAttempts.value
+          : this.transcriptionAttempts,
     );
   }
 
@@ -1344,7 +1382,8 @@ class Segment extends DataClass implements Insertable<Segment> {
           ..write('byteSize: $byteSize, ')
           ..write('sha256: $sha256, ')
           ..write('finalized: $finalized, ')
-          ..write('transcriptionStatus: $transcriptionStatus')
+          ..write('transcriptionStatus: $transcriptionStatus, ')
+          ..write('transcriptionAttempts: $transcriptionAttempts')
           ..write(')'))
         .toString();
   }
@@ -1361,6 +1400,7 @@ class Segment extends DataClass implements Insertable<Segment> {
     sha256,
     finalized,
     transcriptionStatus,
+    transcriptionAttempts,
   );
   @override
   bool operator ==(Object other) =>
@@ -1375,7 +1415,8 @@ class Segment extends DataClass implements Insertable<Segment> {
           other.byteSize == this.byteSize &&
           other.sha256 == this.sha256 &&
           other.finalized == this.finalized &&
-          other.transcriptionStatus == this.transcriptionStatus);
+          other.transcriptionStatus == this.transcriptionStatus &&
+          other.transcriptionAttempts == this.transcriptionAttempts);
 }
 
 class SegmentsCompanion extends UpdateCompanion<Segment> {
@@ -1389,6 +1430,7 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
   final Value<String?> sha256;
   final Value<bool> finalized;
   final Value<String> transcriptionStatus;
+  final Value<int> transcriptionAttempts;
   final Value<int> rowid;
   const SegmentsCompanion({
     this.id = const Value.absent(),
@@ -1401,6 +1443,7 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
     this.sha256 = const Value.absent(),
     this.finalized = const Value.absent(),
     this.transcriptionStatus = const Value.absent(),
+    this.transcriptionAttempts = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SegmentsCompanion.insert({
@@ -1414,6 +1457,7 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
     this.sha256 = const Value.absent(),
     this.finalized = const Value.absent(),
     this.transcriptionStatus = const Value.absent(),
+    this.transcriptionAttempts = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        recordingId = Value(recordingId),
@@ -1432,6 +1476,7 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
     Expression<String>? sha256,
     Expression<bool>? finalized,
     Expression<String>? transcriptionStatus,
+    Expression<int>? transcriptionAttempts,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1446,6 +1491,8 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
       if (finalized != null) 'finalized': finalized,
       if (transcriptionStatus != null)
         'transcription_status': transcriptionStatus,
+      if (transcriptionAttempts != null)
+        'transcription_attempts': transcriptionAttempts,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1461,6 +1508,7 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
     Value<String?>? sha256,
     Value<bool>? finalized,
     Value<String>? transcriptionStatus,
+    Value<int>? transcriptionAttempts,
     Value<int>? rowid,
   }) {
     return SegmentsCompanion(
@@ -1474,6 +1522,8 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
       sha256: sha256 ?? this.sha256,
       finalized: finalized ?? this.finalized,
       transcriptionStatus: transcriptionStatus ?? this.transcriptionStatus,
+      transcriptionAttempts:
+          transcriptionAttempts ?? this.transcriptionAttempts,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1511,6 +1561,11 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
     if (transcriptionStatus.present) {
       map['transcription_status'] = Variable<String>(transcriptionStatus.value);
     }
+    if (transcriptionAttempts.present) {
+      map['transcription_attempts'] = Variable<int>(
+        transcriptionAttempts.value,
+      );
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1530,6 +1585,7 @@ class SegmentsCompanion extends UpdateCompanion<Segment> {
           ..write('sha256: $sha256, ')
           ..write('finalized: $finalized, ')
           ..write('transcriptionStatus: $transcriptionStatus, ')
+          ..write('transcriptionAttempts: $transcriptionAttempts, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3247,6 +3303,7 @@ typedef $$SegmentsTableCreateCompanionBuilder =
       Value<String?> sha256,
       Value<bool> finalized,
       Value<String> transcriptionStatus,
+      Value<int> transcriptionAttempts,
       Value<int> rowid,
     });
 typedef $$SegmentsTableUpdateCompanionBuilder =
@@ -3261,6 +3318,7 @@ typedef $$SegmentsTableUpdateCompanionBuilder =
       Value<String?> sha256,
       Value<bool> finalized,
       Value<String> transcriptionStatus,
+      Value<int> transcriptionAttempts,
       Value<int> rowid,
     });
 
@@ -3320,6 +3378,11 @@ class $$SegmentsTableFilterComposer
 
   ColumnFilters<String> get transcriptionStatus => $composableBuilder(
     column: $table.transcriptionStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get transcriptionAttempts => $composableBuilder(
+    column: $table.transcriptionAttempts,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3382,6 +3445,11 @@ class $$SegmentsTableOrderingComposer
     column: $table.transcriptionStatus,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get transcriptionAttempts => $composableBuilder(
+    column: $table.transcriptionAttempts,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SegmentsTableAnnotationComposer
@@ -3424,6 +3492,11 @@ class $$SegmentsTableAnnotationComposer
 
   GeneratedColumn<String> get transcriptionStatus => $composableBuilder(
     column: $table.transcriptionStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get transcriptionAttempts => $composableBuilder(
+    column: $table.transcriptionAttempts,
     builder: (column) => column,
   );
 }
@@ -3469,6 +3542,7 @@ class $$SegmentsTableTableManager
                 Value<String?> sha256 = const Value.absent(),
                 Value<bool> finalized = const Value.absent(),
                 Value<String> transcriptionStatus = const Value.absent(),
+                Value<int> transcriptionAttempts = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SegmentsCompanion(
                 id: id,
@@ -3481,6 +3555,7 @@ class $$SegmentsTableTableManager
                 sha256: sha256,
                 finalized: finalized,
                 transcriptionStatus: transcriptionStatus,
+                transcriptionAttempts: transcriptionAttempts,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3495,6 +3570,7 @@ class $$SegmentsTableTableManager
                 Value<String?> sha256 = const Value.absent(),
                 Value<bool> finalized = const Value.absent(),
                 Value<String> transcriptionStatus = const Value.absent(),
+                Value<int> transcriptionAttempts = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SegmentsCompanion.insert(
                 id: id,
@@ -3507,6 +3583,7 @@ class $$SegmentsTableTableManager
                 sha256: sha256,
                 finalized: finalized,
                 transcriptionStatus: transcriptionStatus,
+                transcriptionAttempts: transcriptionAttempts,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

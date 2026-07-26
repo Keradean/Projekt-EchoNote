@@ -50,6 +50,8 @@ class Segments extends Table {
   BoolColumn get finalized => boolean().withDefault(const Constant(false))();
   TextColumn get transcriptionStatus =>
       text().withDefault(const Constant('pending'))();
+  IntColumn get transcriptionAttempts =>
+      integer().withDefault(const Constant(0))();
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -96,7 +98,7 @@ class EchoNoteDatabase extends _$EchoNoteDatabase {
   factory EchoNoteDatabase.memory() => EchoNoteDatabase(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -107,6 +109,12 @@ class EchoNoteDatabase extends _$EchoNoteDatabase {
             "CREATE VIRTUAL TABLE sentences_fts USING fts5("
             "sentence_id UNINDEXED, text, tokenize = 'unicode61')",
           );
+        },
+        onUpgrade: (m, from, to) async {
+          // v2 (M3): persistierter Versuchszähler für Retry/dead_letter.
+          if (from < 2) {
+            await m.addColumn(segments, segments.transcriptionAttempts);
+          }
         },
       );
 }
@@ -280,9 +288,39 @@ class DriftSegmentRepository implements dom.SegmentRepository {
               sha256: Value(s.sha256),
               finalized: Value(s.finalized),
               transcriptionStatus: Value(_txStatus(s.transcriptionStatus)),
+              transcriptionAttempts: Value(s.transcriptionAttempts),
             ),
           );
       return const dom.Ok(null);
+    } catch (e) {
+      return _dbErr(e);
+    }
+  }
+
+  @override
+  Future<dom.Result<List<dom.Segment>>> orphanedInProgress() async {
+    try {
+      final rows = await (_db.select(_db.segments)
+            ..where((t) => t.transcriptionStatus.equals('inProgress')))
+          .get();
+      return dom.Ok(rows.map(_toSeg).toList());
+    } catch (e) {
+      return _dbErr(e);
+    }
+  }
+
+  /// v1 läuft als **einzelne** Desktop-Instanz. Ein beim Start vorgefundenes
+  /// `inProgress` kann daher nur von einem Prozess stammen, den es nicht mehr
+  /// gibt — es wird zurückgeholt statt hängen zu bleiben.
+  @override
+  Future<dom.Result<int>> reclaimOrphaned() async {
+    try {
+      final n = await (_db.update(_db.segments)
+            ..where((t) => t.transcriptionStatus.equals('inProgress')))
+          .write(const SegmentsCompanion(
+        transcriptionStatus: Value('pending'),
+      ));
+      return dom.Ok(n);
     } catch (e) {
       return _dbErr(e);
     }
@@ -324,6 +362,7 @@ class DriftSegmentRepository implements dom.SegmentRepository {
         sha256: r.sha256,
         finalized: r.finalized,
         transcriptionStatus: _txStatusFrom(r.transcriptionStatus),
+        transcriptionAttempts: r.transcriptionAttempts,
       );
 }
 
@@ -335,38 +374,85 @@ class DriftTranscriptRepository implements dom.TranscriptRepository {
   Future<dom.Result<void>> upsertSentences(
       List<dom.TranscriptSentence> sentences) async {
     try {
+      await _db.transaction(() => _writeSentences(sentences));
+      return const dom.Ok(null);
+    } catch (e) {
+      return _dbErr(e);
+    }
+  }
+
+  /// Schreibt Sätze inkl. FTS-Spiegel. Erwartet einen offenen Transaktionskontext.
+  Future<void> _writeSentences(List<dom.TranscriptSentence> sentences) async {
+    for (final s in sentences) {
+      await _db.into(_db.sentences).insertOnConflictUpdate(
+            SentencesCompanion.insert(
+              id: s.id.value,
+              recordingId: s.recordingId.value,
+              segmentId: s.segmentId.value,
+              content: s.text,
+              startMs: s.startMs,
+              endMs: s.endMs,
+              confidence: s.confidence,
+              audioSegmentId: s.audioRef.segmentId.value,
+              audioOffsetMs: s.audioRef.offsetMs,
+              isUncertain: Value(s.isUncertain),
+              model: Value(s.model),
+              editedByUser: Value(s.editedByUser),
+            ),
+          );
+      // FTS spiegeln: alten Eintrag entfernen, neuen einfügen.
+      await customStatementUpdate(
+        _db,
+        'DELETE FROM sentences_fts WHERE sentence_id = ?',
+        [s.id.value],
+      );
+      await customStatementUpdate(
+        _db,
+        'INSERT INTO sentences_fts(sentence_id, text) VALUES (?, ?)',
+        [s.id.value, s.text],
+      );
+    }
+  }
+
+  @override
+  Future<dom.Result<void>> replaceSegmentSentences(
+    dom.SegmentId segment,
+    List<dom.TranscriptSentence> sentences,
+  ) async {
+    try {
       await _db.transaction(() async {
-        for (final s in sentences) {
-          await _db.into(_db.sentences).insertOnConflictUpdate(
-                SentencesCompanion.insert(
-                  id: s.id.value,
-                  recordingId: s.recordingId.value,
-                  segmentId: s.segmentId.value,
-                  content: s.text,
-                  startMs: s.startMs,
-                  endMs: s.endMs,
-                  confidence: s.confidence,
-                  audioSegmentId: s.audioRef.segmentId.value,
-                  audioOffsetMs: s.audioRef.offsetMs,
-                  isUncertain: Value(s.isUncertain),
-                  model: Value(s.model),
-                  editedByUser: Value(s.editedByUser),
-                ),
-              );
-          // FTS spiegeln: alten Eintrag entfernen, neuen einfügen.
+        // Alte Sätze dieses Segments samt FTS-Spiegel entfernen …
+        final old = await (_db.select(_db.sentences)
+              ..where((t) => t.segmentId.equals(segment.value)))
+            .get();
+        for (final row in old) {
           await customStatementUpdate(
             _db,
             'DELETE FROM sentences_fts WHERE sentence_id = ?',
-            [s.id.value],
-          );
-          await customStatementUpdate(
-            _db,
-            'INSERT INTO sentences_fts(sentence_id, text) VALUES (?, ?)',
-            [s.id.value, s.text],
+            [row.id],
           );
         }
+        await (_db.delete(_db.sentences)
+              ..where((t) => t.segmentId.equals(segment.value)))
+            .go();
+        // … dann die neuen schreiben.
+        await _writeSentences(sentences);
       });
       return const dom.Ok(null);
+    } catch (e) {
+      return _dbErr(e);
+    }
+  }
+
+  @override
+  Future<dom.Result<List<dom.TranscriptSentence>>> bySegment(
+      dom.SegmentId s) async {
+    try {
+      final rows = await (_db.select(_db.sentences)
+            ..where((t) => t.segmentId.equals(s.value))
+            ..orderBy([(t) => OrderingTerm(expression: t.startMs)]))
+          .get();
+      return dom.Ok(rows.map(_toSentence).toList());
     } catch (e) {
       return _dbErr(e);
     }

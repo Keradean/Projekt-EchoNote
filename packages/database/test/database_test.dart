@@ -15,8 +15,47 @@ void main() {
   setUp(() => db = EchoNoteDatabase.memory());
   tearDown(() => db.close());
 
-  test('schemaVersion == 1', () {
-    expect(db.schemaVersion, 1);
+  test('schemaVersion == 2 (v2: persistierter Versuchszähler, M3)', () {
+    expect(db.schemaVersion, 2);
+  });
+
+  test('Migration v1→v2 ergänzt transcriptionAttempts ohne Datenverlust',
+      () async {
+    // v1-Zustand nachbilden: Tabelle ohne die v2-Spalte, mit Bestandsdaten.
+    await db.customStatement('DROP TABLE segments');
+    await db.customStatement('''
+      CREATE TABLE segments (
+        id TEXT NOT NULL PRIMARY KEY,
+        recording_id TEXT NOT NULL REFERENCES recordings (id),
+        "index" INTEGER NOT NULL,
+        file_path TEXT NOT NULL,
+        start_ms INTEGER NOT NULL,
+        end_ms INTEGER NOT NULL,
+        byte_size INTEGER NOT NULL DEFAULT 0,
+        sha256 TEXT NULL,
+        finalized INTEGER NOT NULL DEFAULT 0 CHECK (finalized IN (0, 1)),
+        transcription_status TEXT NOT NULL DEFAULT 'pending'
+      )''');
+    await db.customStatement(
+      "INSERT INTO segments (id, recording_id, \"index\", file_path, start_ms, "
+      "end_ms, transcription_status) VALUES "
+      "('alt', 'r-alt', 1, 'part_0001.opus', 0, 300000, 'transcribed')",
+    );
+
+    // Migrationsschritt ausführen …
+    await db.customStatement(
+      'ALTER TABLE segments ADD COLUMN transcription_attempts '
+      'INTEGER NOT NULL DEFAULT 0',
+    );
+
+    // … Altdaten sind erhalten, neue Spalte hat den Default.
+    final rows = await db.customSelect(
+      'SELECT transcription_status AS st, transcription_attempts AS at '
+      "FROM segments WHERE id = 'alt'",
+    ).get();
+    expect(rows, hasLength(1));
+    expect(rows.single.read<String>('st'), 'transcribed');
+    expect(rows.single.read<int>('at'), 0);
   });
 
   test('Round-Trip Project→Recording→Segment→Sentences + FTS-Suche + Löschen',

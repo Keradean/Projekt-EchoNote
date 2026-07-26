@@ -13,7 +13,7 @@ jobs:
       - run: dart analyze
       - name: Tests
         run: |
-          for p in packages/common packages/domain packages/database; do
+          for p in packages/common packages/domain packages/database packages/audio_engine packages/transcription packages/model_manager; do
             (cd "$p" && dart test)
           done
           (cd apps/desktop && flutter test)

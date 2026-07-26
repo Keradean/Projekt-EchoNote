@@ -96,6 +96,7 @@ final class Segment {
     this.sha256,
     this.finalized = false,
     this.transcriptionStatus = TranscriptionStatus.pending,
+    this.transcriptionAttempts = 0,
   });
 
   final SegmentId id;
@@ -108,6 +109,30 @@ final class Segment {
   final String? sha256;
   final bool finalized;
   final TranscriptionStatus transcriptionStatus;
+
+  /// Fehlversuche der Transkription. Muss **persistiert** sein, sonst würde ein
+  /// Neustart die Retry-Bilanz zurücksetzen und ein dauerhaft kaputtes Segment
+  /// endlos wiederholt.
+  final int transcriptionAttempts;
+
+  Segment copyWith({
+    TranscriptionStatus? transcriptionStatus,
+    int? transcriptionAttempts,
+  }) =>
+      Segment(
+        id: id,
+        recordingId: recordingId,
+        index: index,
+        filePath: filePath,
+        startMs: startMs,
+        endMs: endMs,
+        byteSize: byteSize,
+        sha256: sha256,
+        finalized: finalized,
+        transcriptionStatus: transcriptionStatus ?? this.transcriptionStatus,
+        transcriptionAttempts:
+            transcriptionAttempts ?? this.transcriptionAttempts,
+      );
 }
 
 final class TranscriptSentence {
@@ -165,11 +190,22 @@ final class Summary {
 final class TranscribeRequest {
   const TranscribeRequest({
     required this.segmentPath,
+    this.segmentId,
+    this.recordingId,
+    this.segmentStartMs = 0,
     this.language = 'de',
     this.model = '',
     this.vad = true,
   });
+
   final String segmentPath;
+
+  /// Kontext für die Rückverfolgbarkeit: Ohne Segment-ID und Startversatz auf der
+  /// Gesamtzeitachse lässt sich kein korrekter `audio_ref` bilden.
+  final SegmentId? segmentId;
+  final RecordingId? recordingId;
+  final int segmentStartMs;
+
   final String language;
   final String model;
   final bool vad;
@@ -257,11 +293,28 @@ abstract interface class SegmentRepository {
   Future<Result<void>> upsert(Segment segment);
   Future<Result<List<Segment>>> byRecording(RecordingId recording);
   Future<Result<List<Segment>>> pending();
+
+  /// Segmente, die beim letzten Prozesstod mitten in `inProgress` standen.
+  Future<Result<List<Segment>>> orphanedInProgress();
+
+  /// Setzt verwaiste `inProgress`-Segmente auf `pending` zurück (Reclaim beim
+  /// Start). Liefert die Anzahl der zurückgeholten Segmente.
+  Future<Result<int>> reclaimOrphaned();
 }
 
 abstract interface class TranscriptRepository {
   Future<Result<void>> upsertSentences(List<TranscriptSentence> sentences);
+
+  /// Ersetzt **alle** Sätze eines Segments atomar. Nötig für Idempotenz nach
+  /// einem Absturz: ein teilweise geschriebenes Segment darf beim erneuten Lauf
+  /// keine Altsätze zurücklassen.
+  Future<Result<void>> replaceSegmentSentences(
+    SegmentId segment,
+    List<TranscriptSentence> sentences,
+  );
+
   Future<Result<List<TranscriptSentence>>> byRecording(RecordingId recording);
+  Future<Result<List<TranscriptSentence>>> bySegment(SegmentId segment);
   Future<Result<List<SearchHit>>> search(String query);
 }
 

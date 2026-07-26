@@ -1,10 +1,16 @@
-/// EchoNote Audio-Engine — M0-Stub. Echte Aufnahme (Opus/VAD/Segmentierung/
-/// Crash-Recovery) folgt in M2.
+/// EchoNote Audio-Engine (M2): crash-sichere, segmentierte Opus-Aufnahme.
+///
+/// Siehe `docs/architecture/03-komponentenuebersicht.md` und `13-fehlerbehandlung.md`.
 library;
+
+export 'src/opus_encoder.dart';
+export 'src/pcm_source.dart';
+export 'src/recording_controller.dart';
+export 'src/segment_writer.dart';
 
 import 'package:echonote_domain/echonote_domain.dart';
 
-/// Platzhalter, damit DI/Verträge in M0 verdrahtet und getestet werden können.
+/// Platzhalter aus M0 — bleibt für Tests/DI-Fallback erhalten.
 final class StubRecordingController implements RecordingController {
   const StubRecordingController();
 

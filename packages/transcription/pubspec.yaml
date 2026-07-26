@@ -8,5 +8,7 @@ dependencies:
   echonote_common: ^0.1.0
   echonote_domain: ^0.1.0
 dev_dependencies:
+  echonote_database: ^0.1.0
+  drift: ^2.20.0
   test: ^1.25.0
   lints: ^5.0.0

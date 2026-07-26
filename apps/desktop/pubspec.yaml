@@ -8,6 +8,7 @@ resolution: workspace
 dependencies:
   flutter:
     sdk: flutter
+  drift: ^2.20.0
   flutter_riverpod: ^2.6.0
   echonote_common: ^0.1.0
   echonote_domain: ^0.1.0

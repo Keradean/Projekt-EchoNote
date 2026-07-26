@@ -6,14 +6,15 @@
 ## End-to-End-Überblick (v1)
 ```
 Mikrofon
-   │  PCM (16 kHz mono)
-   ▼
-VAD-Gating  (Sprache vs. Stille — Anti-Halluzination)
+   │  PCM (16 kHz mono) — LÜCKENLOS, kein VAD (Zeitachse bleibt exakt)
    ▼
 Opus-Encoder ──▶ Segment part_NNN.opus (5 min, fsync, finalisiert) ──▶ Projektordner /audio
    │
    ▼
 Transkriptions-Queue  (persistent, entkoppelt von der Aufnahme)
+   │
+   ▼
+VAD-Gating  (Sprache vs. Stille — Anti-Halluzination, unmittelbar vor Whisper)
    │
    ▼   [ModelManager: Whisper large-v3-turbo geladen]
 Transcription-Engine (whisper.cpp, CPU)
@@ -34,14 +35,19 @@ UI: Transkript + Sprung zur Audiostelle · Volltextsuche · Export (MD/JSON) / s
 ## Wesentliche Eigenschaften
 1. **Aufnahme entkoppelt.** Die Transkription liest fertige, `fsync`te Segmente aus einer
    persistenten Queue. Absturz der Transkription/Zusammenfassung gefährdet nie die Aufnahme.
-2. **Sequenzielles Modell-Laden** (Spike A/B): Whisper und LLM sind nie gleichzeitig
+2. **VAD sitzt vor Whisper, nicht vor dem Encoder** (präzisiert in M2). Würde bereits die
+   Aufnahme Stille verwerfen, wäre die Zeitachse verzerrt — und damit `audio_ref`, der
+   Sprung zur Originalstelle und das M6-Source-Grounding. Deshalb: **lückenlos aufnehmen**,
+   VAD erst unmittelbar vor dem Whisper-Aufruf (dort erfüllt es seinen Zweck gegen
+   Halluzinationen auf Stille).
+3. **Sequenzielles Modell-Laden** (Spike A/B): Whisper und LLM sind nie gleichzeitig
    resident. Der natürliche Ablauf (erst alle Segmente transkribieren, dann zusammenfassen)
    macht das kostenlos möglich.
-3. **Rückverfolgbarkeit durchgängig.** `audio_ref` (Segment + Offset) hängt an jedem Satz →
+4. **Rückverfolgbarkeit durchgängig.** `audio_ref` (Segment + Offset) hängt an jedem Satz →
    Sprung zur Originalstelle jederzeit.
-4. **Confidence propagiert.** Satz-Confidence steuert die Markierung und schützt die
+5. **Confidence propagiert.** Satz-Confidence steuert die Markierung und schützt die
    Zusammenfassung vor dem Behandeln unsicherer Passagen als Fakt.
-5. **Nichts geht verloren.** Nicht transkribierte Segmente bleiben `pending` und werden auch
+6. **Nichts geht verloren.** Nicht transkribierte Segmente bleiben `pending` und werden auch
    nach App-Neustart nachgeholt.
 
 ## Zustände einer Aufnahme

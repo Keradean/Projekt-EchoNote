@@ -16,7 +16,12 @@ persistent (wiederaufnehmbar). **Kein** Knowledge-Extraction-/RAG-/OCR-Zweig in 
 2. **Markieren statt raten.** Unsichere Stellen → `[Unklare Passage HH:MM:SS]`, nie
    Vermutung. In Spike A hat das 7B-Modell den vagen Termin korrekt als „wird nachgereicht"
    belassen; das 3B **erfand** einen bestätigten Termin → 3B ausgeschlossen.
-3. **VAD-Gating vor der Transkription** — verhindert Whisper-Erfindungen auf Stille/Rauschen.
+3. **VAD-Gating unmittelbar vor der Transkription** — verhindert Whisper-Erfindungen auf
+   Stille/Rauschen. **Ausdrücklich nicht bei der Aufnahme** (präzisiert in M2): Die
+   Aufnahme bleibt lückenlos, sonst verschöbe sich die Zeitachse und `audio_ref`, der
+   Sprung zur Originalstelle sowie das Source-Grounding der Zusammenfassung (M6) würden
+   ungenau. Das VAD arbeitet daher auf dem fertigen Segment als Filter für den
+   Whisper-Aufruf, nicht als Filter für das gespeicherte Audio.
 4. **Wiederholungs-/`no_speech`-Behandlung in der ASR** — Spike B zeigte beim `small`-Modell
    eine Wiederholungsschleife; v1 nutzt `no_speech`-/Logprob-Schwellen und
    Repetition-Detection, um solche Schleifen zu unterdrücken/markieren.

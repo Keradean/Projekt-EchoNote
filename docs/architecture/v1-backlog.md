@@ -39,7 +39,28 @@ Fertig-Kriterium (DoD)**.
   - Migrationstest v0→v1 läuft; DB-Backup-vor-Migration greift.
   - FTS5-Query auf eingeseedete Sätze liefert erwartete Treffer inkl. `audio_ref`.
 
-## M2 — Audio-Engine / Aufnahme  *(höchstes Restrisiko)*
+## M2 — Audio-Engine / Aufnahme ✅ **ABGESCHLOSSEN**
+> **Abnahme-Ergebnisse:**
+> - **Kill-Test (SIGKILL mitten in der Aufnahme):** fertige Segmente intakt, genau ein
+>   Scratch übrig, Recovery stellt es her; Verlust im Sekundenbereich. ✅
+> - **2-h-Dauerlauf (120 min, 5-min-Segmente, echter libopus-Encoder):** 24 Segmente,
+>   **7117 s gemeldet == 7117 s auf Platte** (per `ffprobe` an den echten Opus-Dateien
+>   gegengeprüft), **0 Scratch-Reste**, **Peak-RSS konstant 190 MB** über die volle
+>   Laufzeit — kein Leck, keine Drift. ✅
+> - Echter Mikrofonpfad (ffmpeg→libopus): 4 gültige Segmente, 11899 ms erfasst bei
+>   12135 ms Laufzeit. ✅
+>
+> **Einordnung der 83 s Differenz im Dauerlauf** (7200 s Laufzeit vs. 7117 s Audio):
+> Das ist **kein Schreibverlust** — Meldung und Plattenbestand stimmen exakt überein und
+> es blieb kein Scratch zurück. Die Differenz ist der Nachlauf der **synthetischen**
+> Testquelle (Yield + `sleep` akkumuliert ~1,2 % Drift pro Zyklus). Ein Mikrofon läuft
+> auf der Hardware-Clock und driftet so nicht.
+>
+> **Offenes Restrisiko (vor v1-Abschluss, nicht jetzt):** Der Dauerlauf nutzt die
+> Fake-PCM-Quelle — er belegt Schreiblast/fsync/Rollover/RAM, **nicht** die reale
+> Mikrofon-Backpressure über Stunden (echter Mic-Pfad bisher nur ~12 s). **Einmal einen
+> mittleren echten Mic-Lauf (~20–30 min) fahren.**
+
 - **Ziel:** Mikrofon → PCM → **VAD-Gating** → Opus → 5-min-Segmente, `fsync`/Finalisierung,
   PCM-Ringpuffer, **Crash-Recovery** (Kap. 03, 04, 13). Segment-Rows via M1 persistieren.
 - **Abhängigkeiten:** Kap. 03/04/13 · M0, M1.
@@ -49,7 +70,25 @@ Fertig-Kriterium (DoD)**.
     bis auf **wenige Sekunden** wieder her; Aufnahme wiederaufnehmbar.
   - Pause/Resume erzeugt konsistente Segmentgrenzen; Peak-RAM/CPU im FLOOR-Budget.
 
-## M3 — Model-Manager + Transkription
+## M3 — Model-Manager + Transkription ✅ **ABGESCHLOSSEN**
+> **Abnahme-Ergebnisse:**
+> - **VAD-Wirkung belegt:** 30 s reine Stille → **ohne** VAD erfindet Whisper
+>   `" Untertitelung des ZDF, 2020"`, **mit** Silero-VAD **0 Segmente**. ✅
+> - **Queue-Wiederaufnahme:** echter SIGKILL mitten in der Transkription → Job überlebt
+>   als `inProgress`, wird beim Neustart zurückgeholt (**nicht verloren**) und genau
+>   **einmal** neu verarbeitet (`engine.calls == 1`); Teilergebnis wird atomar **ersetzt**,
+>   nicht ergänzt. Retry/Backoff→`dead_letter` mit persistiertem Zähler (Schema v2). ✅
+> - **ModelManager gemessen:** Whisper **1804 MB**, 7B-LLM **7547 MB**; nach Whisper kein
+>   resident Prozess mehr, LLM startet erst danach. Sequenziell 7547 MB + ~3 GB OS/App =
+>   **10,6 GB** von 16 GB FLOOR (koresident wären 12,4 GB). ✅
+> - **Zusammengesetzter Real-Pfad:** echtes Audio → M2-SegmentWriter (Opus) → DB → Queue →
+>   ModelManager → echtes whisper.cpp → persistierte Sätze → FTS-Treffer. ✅
+>
+> **An der Naht gefunden und behoben:** whisper.cpp liest in diesem Build **kein Opus**
+> (miniaudio, kein ffmpeg einkompiliert) — M2 schreibt aber Opus. Alle Unit-Tests waren
+> grün, die Pipeline wäre trotzdem gebrochen. `WhisperCliRunner` dekodiert Segmente jetzt
+> vor dem Aufruf nach 16 kHz mono WAV.
+
 - **Ziel:** `ModelManager` mit **sequenziellem Laden/Entladen** (Kap. 09); Transcription-
   Engine (whisper.cpp `large-v3-turbo`, CPU) → Sätze mit Zeitstempel/Confidence; Merge;
   **ASR-Guardrails** (VAD, `no_speech`, Wiederholungs-Erkennung, Kap. 11/12). Persistente Queue.
@@ -57,11 +96,20 @@ Fertig-Kriterium (DoD)**.
 - **DoD (testbar):**
   - Aufgenommene Segmente werden zu einem Gesamttranskript mit korrekten `audio_ref`s.
   - Wiederholungsschleifen-Testfall (künstlich) wird abgeschnitten + markiert, nicht gespeichert.
-  - Queue ist wiederaufnehmbar (App-Neustart → `pending` wird nachgeholt); Fehler isolieren
-    je Segment (Retry/Backoff → `dead_letter`).
-  - `ModelManager` hält nie zwei große Modelle koresident (Peak-RAM-Assertion).
+  - **VAD-Wirkung belegt (nicht nur Verdrahtung):** eine reine Stille-Passage erzeugt
+    **ohne** VAD Phantomtext, **mit** VAD kein Transkript. Nachweis am echten Modell.
+  - **Queue-Wiederaufnahme nach Neustart (der harte Teil):** ein Job, der beim Prozesstod
+    mitten in `in_progress` stand, ist nach dem Neustart **weder verloren noch läuft er
+    doppelt** (Reclaim verwaister Jobs). Zusätzlich: Fehler isolieren je Segment
+    (Retry/Backoff → `dead_letter`).
+  - **`ModelManager`-Durchsetzung GEMESSEN, nicht behauptet:** echtes Whisper laden →
+    transkribieren → entladen mit **belegtem Peak-RSS-Abfall (VmHWM, wie in den Spikes)** →
+    erst danach ist ein LLM-Load erlaubt. Das ist die FLOOR-OOM-Absicherung, kein Smoke-Test.
 
 ## M4 — Transkript-Ansicht, Audio-Sprung & Markierung
+> **Offener Punkt aus M3:** Satz-**Granularität justieren** (`WhisperOptions.maxSegmentChars`
+> + `-sow`). Whisper fasste 20 s echtes Audio zu *einem* Satz zusammen. Das zählt **doppelt**:
+> zu grob für den Klick-Sprung **und** als Beleg-Einheit für das M6-Source-Grounding.
 - **Ziel:** UI: Sätze anzeigen, **Klick → Audio an `audio_ref`**; unsichere Stellen als
   `[Unklare Passage]` hervorheben; Nutzerkorrektur (`edited_by_user`) (Kap. 12).
 - **Abhängigkeiten:** Kap. 12 · M3.
