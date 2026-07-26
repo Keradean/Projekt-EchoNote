@@ -374,6 +374,81 @@ Mobile. Hybridsuche erhöht Trefferqualität und stützt die Anti-Halluzinations
 | 6 | KI-Ausführung | **Desktop: Python-Sidecar (loopback) / Mobile: FFI** | Hoch | Bewusst asymmetrisch; folgenreichste Entscheidung |
 | 7 | Sync | **Optionale Schicht, Default dateibasiert (Nextcloud/WebDAV/Syncthing) + E2E** | Hoch (Schichtung) | Firebase abgelehnt; konkretes BaaS bewusst offen |
 | 8 | RAG-Stack | **ONNX-Embeddings (bge-m3/e5) + sqlite-vec, Hybridsuche** | Hoch | Ein Store statt separater Vektor-DB |
+| 9 | Deutsche Suche/Tokenisierung | **Hybrid: unicode61 (Rang) + trigram (Recall)** | Mittel | Komposita brauchen Substring; ß bleibt ungelöst |
+
+---
+
+## Entscheidung 9 — Tokenisierung der deutschen Volltextsuche (M5)
+
+> Nachgetragen während M5. Diese Entscheidung war in der ursprünglichen B-Runde
+> nicht sichtbar, weil sie erst an echten deutschen Transkripten auffällt.
+
+### Problem
+Die Volltextsuche soll deutsche Vorlesungstranskripte durchsuchbar machen. Deutsch
+stellt zwei Anforderungen, die englischsprachige Defaults nicht erfüllen:
+**Umlaute/Diakritika** (wer „Prazision" tippt, meint „Präzision") und vor allem
+**Komposita** — Fachsprache besteht aus ihnen: *Zeitquantum, Kontextwechsel,
+Betriebssystem, Speicherverwaltung*. Wer „Quantum" sucht, erwartet den Treffer in
+„Zeitquantum".
+
+### Anforderungen
+- Umlaut-Folding in beide Richtungen (`Prazision` ⇄ `Präzision`, `Uber` → `Über`).
+- **Wortbestandteile in Komposita** auffindbar (Recall vor Präzision: eine verpasste
+  Erwähnung ist schlimmer als ein zusätzlicher Treffer, den man in einer Zeile verwirft).
+- Brauchbares Ranking und Snippets.
+- Rein lokal, ohne zusätzliche Abhängigkeit (Offline-First), vertretbare Indexgröße.
+
+### Optionen (an echten deutschen Beispielen **gemessen**, SQLite 3.53)
+
+| Kriterium | A: `unicode61` | B: `trigram` | C: **beide (Hybrid)** |
+|-----------|----------------|--------------|------------------------|
+| `Prazision` → „Präzision" | ✅ (Default `remove_diacritics 1`) | ✅ (ab `remove_diacritics 1`) | ✅ |
+| `Quantum` in „Zeitquantum" | ❌ | ✅ | ✅ |
+| `wechsel` in „Kontextwechsel" | ❌ | ✅ | ✅ |
+| Fehltreffer `Ohr` → „Rohr", „verbohrt" | ✅ keine | ❌ 2 statt 1 Treffer | ⚠️ nur im Zusatz-Recall |
+| Suchbegriff < 3 Zeichen | ✅ | ❌ findet nichts | ✅ (über Teil A) |
+| `Masseinheit` → „Maßeinheit" (ß) | ❌ | ❌ | ❌ |
+| Ranking (bm25) | ✅ wortbasiert, aussagekräftig | ⚠️ über Trigramme, schwächer | ✅ Worttreffer zuerst |
+| Indexgröße (gemessen) | 1× (140 KB) | **2,1×** (300 KB) | ~3× |
+
+### Vor- und Nachteile
+- **A+** präzise, kompakt, gutes Ranking. **A−** verfehlt Komposita — genau den Fall,
+  der bei deutschem Fachvokabular am häufigsten vorkommt. Für den Lernzweck der
+  schwerste Mangel.
+- **B+** löst Komposita *und* Umlaute in einem Index. **B−** erzeugt Fehltreffer bei
+  kurzen Anfragen (`Ohr` findet `Rohr`), kann unter 3 Zeichen gar nichts finden, und
+  das Ranking verliert an Aussagekraft. Wichtig: Die Fehltrefferquote fällt mit der
+  Länge des Suchbegriffs stark — bei realistischen Anfragen wie „Scheduling" oder
+  „Zeitquantum" ist sie praktisch null; der Schwachpunkt liegt bei genau den kurzen
+  Anfragen, die ohnehin wenig taugen.
+- **C+** behält präzises, gut sortiertes Wort-Ranking als Primärergebnis und ergänzt
+  Komposita-Treffer, die A verschweigen würde. **C−** zwei Indizes, die
+  auseinanderlaufen können, ~3× Indexgröße, mehr Schreibaufwand.
+
+### Empfehlung — **C: Hybrid**
+Primär `unicode61 remove_diacritics 2` (Wortsuche, Ranking, Snippets), ergänzend
+`trigram remove_diacritics 1` für Substring-/Kompositatreffer. Ergebnisse werden
+zusammengeführt: **Worttreffer zuerst**, danach zusätzliche Substring-Treffer,
+dedupliziert über die Satz-ID.
+
+### Begründung
+Der Lernzweck verlangt **Recall** — „wo kam Zeitquantum vor?" darf nicht scheitern,
+weil jemand „Quantum" tippt. Reines trigram (B) erkauft das mit unsortierten,
+verrauschten Ergebnissen; reines unicode61 (A) verfehlt den häufigsten deutschen Fall.
+Der Hybrid trennt beides sauber: Wer ein ganzes Wort trifft, steht oben; Komposita-
+Fundstellen kommen darunter, statt zu fehlen. Das Divergenz-Risiko der zwei Indizes
+wird eingegrenzt, indem **beide Spiegel ausschließlich in derselben Transaktion**
+geschrieben werden (ein Schreibpfad, nicht zwei) — abgesichert durch einen Test, der
+Divergenz erzwingen würde.
+
+### Bewusst benannte Grenzen (v1)
+1. **ß/ss wird nicht gefaltet.** Weder Tokenizer beherrscht es; „Masseinheit" findet
+   „Maßeinheit" nicht. Ein eigener Tokenizer wäre nötig — bewusst **nicht** in v1.
+   Sichtbar dokumentiert, statt stillschweigend falsche Erwartung zu erzeugen.
+2. **Keine Stammformen.** „laufen" findet „läuft" nicht (kein Stemming/Lemmatisierung).
+3. **Substring-Treffer können Fehltreffer sein** (`Ohr` in `Rohr`). Sie stehen bewusst
+   **hinter** den Worttreffern.
+4. **Keine semantische Suche** — das ist v2 (Embeddings + sqlite-vec, Entscheidung 8).
 
 ---
 

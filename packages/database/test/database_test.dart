@@ -15,8 +15,90 @@ void main() {
   setUp(() => db = EchoNoteDatabase.memory());
   tearDown(() => db.close());
 
-  test('schemaVersion == 2 (v2: persistierter Versuchszähler, M3)', () {
-    expect(db.schemaVersion, 2);
+  test('schemaVersion == 3 (v3: deutsche Tokenisierung, M5)', () {
+    expect(db.schemaVersion, 3);
+  });
+
+  test('Migration v2→v3 baut die Suchindizes neu auf — nicht nur die Tabellen',
+      () async {
+    // v2-Zustand nachbilden: alter Wortindex, KEIN Trigram-Index.
+    await db.customStatement('DROP TABLE sentences_fts');
+    await db.customStatement('DROP TABLE IF EXISTS sentences_trigram');
+    await db.customStatement(
+      "CREATE VIRTUAL TABLE sentences_fts USING fts5("
+      "sentence_id UNINDEXED, text, tokenize = 'unicode61')",
+    );
+
+    // Bestandsdaten aus v2 — bewusst mit Kompositum und Umlaut.
+    await DriftProjectRepository(db).create(Project(
+      id: const ProjectId('p-alt'),
+      name: 'Alt',
+      createdAt: DateTime(2026),
+      storagePath: '/tmp',
+    ));
+    await DriftRecordingRepository(db).upsert(Recording(
+      id: const RecordingId('r-alt'),
+      projectId: const ProjectId('p-alt'),
+      title: 'Alt',
+      startedAt: DateTime(2026),
+    ));
+    await DriftSegmentRepository(db).upsert(const Segment(
+      id: SegmentId('s-alt'),
+      recordingId: RecordingId('r-alt'),
+      index: 1,
+      filePath: 'part_0001.opus',
+      startMs: 0,
+      endMs: 300000,
+    ));
+    // Direkt in die Tabellen schreiben, wie es v2 getan hätte.
+    await db.customStatement(
+      "INSERT INTO sentences (id, recording_id, segment_id, content, start_ms, "
+      "end_ms, confidence, audio_segment_id, audio_offset_ms) VALUES "
+      "('alt1','r-alt','s-alt','Das Zeitquantum der Präzision.',0,1000,0.9,'s-alt',0)",
+    );
+    await db.customStatement(
+      "INSERT INTO sentences_fts(sentence_id, text) "
+      "VALUES ('alt1','Das Zeitquantum der Präzision.')",
+    );
+
+    final repo = DriftTranscriptRepository(db);
+    // Vor der Migration: der alte Wortindex findet das Kompositum nicht.
+    final beforeRows = await db
+        .customSelect("SELECT count(*) AS c FROM sentences_fts "
+            "WHERE sentences_fts MATCH '\"Quantum\"'")
+        .getSingle();
+    expect(beforeRows.read<int>('c'), 0,
+        reason: 'v2-Tokenizer kann Wortteile in Komposita nicht finden');
+
+    // --- Migrationsschritt v2→v3 ausführen ---
+    await db.customStatement('DROP TABLE IF EXISTS sentences_fts');
+    await db.customStatement(
+      'CREATE VIRTUAL TABLE IF NOT EXISTS sentences_fts USING fts5('
+      "sentence_id UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2')",
+    );
+    await db.customStatement(
+      'CREATE VIRTUAL TABLE IF NOT EXISTS sentences_trigram USING fts5('
+      "sentence_id UNINDEXED, text, tokenize = 'trigram remove_diacritics 1')",
+    );
+    await db.customStatement('DELETE FROM sentences_fts');
+    await db.customStatement('DELETE FROM sentences_trigram');
+    await db.customStatement(
+      'INSERT INTO sentences_fts(sentence_id, text) SELECT id, content FROM sentences',
+    );
+    await db.customStatement(
+      'INSERT INTO sentences_trigram(sentence_id, text) SELECT id, content FROM sentences',
+    );
+
+    // Danach: Bestandsdaten sind erhalten UND neu indiziert.
+    final rows = await db
+        .customSelect("SELECT content FROM sentences WHERE id = 'alt1'")
+        .get();
+    expect(rows.single.read<String>('content'), contains('Zeitquantum'));
+
+    expect((await repo.search('Quantum')).valueOrNull, isNotEmpty,
+        reason: 'ohne Neuaufbau bliebe der alte Index aktiv und die '
+            'Kompositum-Suche stillschweigend wirkungslos');
+    expect((await repo.search('Prazision')).valueOrNull, isNotEmpty);
   });
 
   test('Migration v1→v2 ergänzt transcriptionAttempts ohne Datenverlust',
@@ -36,6 +118,21 @@ void main() {
         finalized INTEGER NOT NULL DEFAULT 0 CHECK (finalized IN (0, 1)),
         transcription_status TEXT NOT NULL DEFAULT 'pending'
       )''');
+    // Die referenzierte Aufnahme muss existieren — seit v3 sind Fremdschlüssel
+    // eingeschaltet, und diese Tabelle trägt (anders als die generierten) eine
+    // echte REFERENCES-Klausel.
+    await DriftProjectRepository(db).create(Project(
+      id: const ProjectId('p-alt'),
+      name: 'Alt',
+      createdAt: DateTime(2026),
+      storagePath: '/tmp',
+    ));
+    await DriftRecordingRepository(db).upsert(Recording(
+      id: const RecordingId('r-alt'),
+      projectId: const ProjectId('p-alt'),
+      title: 'Alt',
+      startedAt: DateTime(2026),
+    ));
     await db.customStatement(
       "INSERT INTO segments (id, recording_id, \"index\", file_path, start_ms, "
       "end_ms, transcription_status) VALUES "

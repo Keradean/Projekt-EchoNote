@@ -89,8 +89,8 @@ void main() {
   });
   tearDown(() => db.close());
 
-  test('Schema ist auf v2 (persistierter Versuchszähler)', () {
-    expect(db.schemaVersion, 2);
+  test('Schema ist auf v3 (Versuchszähler M3 + deutsche Tokenisierung M5)', () {
+    expect(db.schemaVersion, 3);
   });
 
   test('verarbeitet offene Segmente und schreibt Sätze mit Zeitachse', () async {

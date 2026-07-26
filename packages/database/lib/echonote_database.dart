@@ -98,25 +98,67 @@ class EchoNoteDatabase extends _$EchoNoteDatabase {
   factory EchoNoteDatabase.memory() => EchoNoteDatabase(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async {
           await m.createAll();
-          // FTS5-Volltextindex über Satztexte (manuell gepflegt).
-          await customStatement(
-            "CREATE VIRTUAL TABLE sentences_fts USING fts5("
-            "sentence_id UNINDEXED, text, tokenize = 'unicode61')",
-          );
+          await _createSearchIndexes(this);
         },
         onUpgrade: (m, from, to) async {
           // v2 (M3): persistierter Versuchszähler für Retry/dead_letter.
           if (from < 2) {
             await m.addColumn(segments, segments.transcriptionAttempts);
           }
+          // v3 (M5): deutsche Tokenisierung (Entscheidung 9). Ein Tokenizer-
+          // Wechsel lässt sich nicht „ändern" — die FTS-Tabellen müssen neu
+          // gebaut UND aus den Sätzen neu befüllt werden, sonst durchsucht man
+          // weiter den alten Index.
+          if (from < 3) {
+            await customStatement('DROP TABLE IF EXISTS sentences_fts');
+            await _createSearchIndexes(this);
+            await _rebuildSearchIndexes(this);
+          }
+        },
+        beforeOpen: (details) async {
+          // SQLite prüft Fremdschlüssel nur, wenn es pro Verbindung eingeschaltet
+          // wird — sonst sind die `references()` im Schema reine Deklaration.
+          // Ohne das nähme die DB einen Satz an, dessen Aufnahme es nicht gibt.
+          await customStatement('PRAGMA foreign_keys = ON');
         },
       );
+}
+
+/// Legt beide Suchindizes an (Entscheidung 9).
+///
+/// - `sentences_fts` — Wortsuche: liefert Rang und Snippets.
+///   `remove_diacritics 2` faltet Umlaute (`Prazision` findet „Präzision").
+/// - `sentences_trigram` — Substringsuche: findet Wortteile in Komposita
+///   (`Quantum` findet „Zeitquantum"), was die Wortsuche prinzipbedingt nicht kann.
+Future<void> _createSearchIndexes(EchoNoteDatabase db) async {
+  await db.customStatement(
+    'CREATE VIRTUAL TABLE IF NOT EXISTS sentences_fts USING fts5('
+    "sentence_id UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2')",
+  );
+  await db.customStatement(
+    'CREATE VIRTUAL TABLE IF NOT EXISTS sentences_trigram USING fts5('
+    "sentence_id UNINDEXED, text, tokenize = 'trigram remove_diacritics 1')",
+  );
+}
+
+/// Befüllt beide Indizes aus der Wahrheitsquelle `sentences` neu.
+Future<void> _rebuildSearchIndexes(EchoNoteDatabase db) async {
+  await db.customStatement('DELETE FROM sentences_fts');
+  await db.customStatement('DELETE FROM sentences_trigram');
+  await db.customStatement(
+    'INSERT INTO sentences_fts(sentence_id, text) '
+    'SELECT id, content FROM sentences',
+  );
+  await db.customStatement(
+    'INSERT INTO sentences_trigram(sentence_id, text) '
+    'SELECT id, content FROM sentences',
+  );
 }
 
 // ===========================================================================
@@ -400,16 +442,39 @@ class DriftTranscriptRepository implements dom.TranscriptRepository {
               editedByUser: Value(s.editedByUser),
             ),
           );
-      // FTS spiegeln: alten Eintrag entfernen, neuen einfügen.
+      await _mirrorToIndexes(s.id.value, s.text);
+    }
+  }
+
+  /// Spiegelt einen Satz in **beide** Suchindizes.
+  ///
+  /// Bewusst der einzige Schreibpfad für die Indizes: Würden Wort- und
+  /// Substringindex an getrennten Stellen gepflegt, könnte ein Absturz den einen
+  /// aktuell und den anderen veraltet zurücklassen — die Suche fände dann je nach
+  /// Anfrage unterschiedliche Wahrheiten. Beide Aufrufe laufen daher immer im
+  /// selben Transaktionskontext wie der Satz selbst.
+  Future<void> _mirrorToIndexes(String sentenceId, String text) async {
+    for (final table in const ['sentences_fts', 'sentences_trigram']) {
       await customStatementUpdate(
         _db,
-        'DELETE FROM sentences_fts WHERE sentence_id = ?',
-        [s.id.value],
+        'DELETE FROM $table WHERE sentence_id = ?',
+        [sentenceId],
       );
       await customStatementUpdate(
         _db,
-        'INSERT INTO sentences_fts(sentence_id, text) VALUES (?, ?)',
-        [s.id.value, s.text],
+        'INSERT INTO $table(sentence_id, text) VALUES (?, ?)',
+        [sentenceId, text],
+      );
+    }
+  }
+
+  /// Entfernt einen Satz aus **beiden** Indizes (gleicher Pfad, gleiche Regel).
+  Future<void> _removeFromIndexes(String sentenceId) async {
+    for (final table in const ['sentences_fts', 'sentences_trigram']) {
+      await customStatementUpdate(
+        _db,
+        'DELETE FROM $table WHERE sentence_id = ?',
+        [sentenceId],
       );
     }
   }
@@ -421,16 +486,12 @@ class DriftTranscriptRepository implements dom.TranscriptRepository {
   ) async {
     try {
       await _db.transaction(() async {
-        // Alte Sätze dieses Segments samt FTS-Spiegel entfernen …
+        // Alte Sätze dieses Segments samt beider Index-Spiegel entfernen …
         final old = await (_db.select(_db.sentences)
               ..where((t) => t.segmentId.equals(segment.value)))
             .get();
         for (final row in old) {
-          await customStatementUpdate(
-            _db,
-            'DELETE FROM sentences_fts WHERE sentence_id = ?',
-            [row.id],
-          );
+          await _removeFromIndexes(row.id);
         }
         await (_db.delete(_db.sentences)
               ..where((t) => t.segmentId.equals(segment.value)))
@@ -472,37 +533,86 @@ class DriftTranscriptRepository implements dom.TranscriptRepository {
     }
   }
 
+  /// Deutsche Volltextsuche (Entscheidung 9).
+  ///
+  /// Zwei Durchgänge, bewusst in dieser Reihenfolge:
+  /// 1. **Wortsuche** (`unicode61`) — präzise, mit bm25-Rang und Snippet.
+  /// 2. **Substringsuche** (`trigram`) — findet Wortteile in Komposita
+  ///    (`Quantum` in „Zeitquantum"), die Schritt 1 prinzipbedingt verfehlt.
+  ///
+  /// Worttreffer stehen **immer** über Substringtreffern: Wer „Quantum" sucht und
+  /// das Wort exakt gesagt wurde, darf nicht hinter „Zeitquantum" landen.
   @override
   Future<dom.Result<List<dom.SearchHit>>> search(String query) async {
+    final term = query.trim();
+    if (term.isEmpty) return const dom.Ok([]);
+
     try {
-      final rows = await _db.customSelect(
-        'SELECT f.sentence_id AS sid, '
-        "snippet(sentences_fts, 1, '[', ']', '…', 12) AS snip, "
-        'bm25(sentences_fts) AS score, '
-        's.recording_id AS rid, s.audio_segment_id AS aseg, '
-        's.audio_offset_ms AS aoff '
-        'FROM sentences_fts f '
-        'JOIN sentences s ON s.id = f.sentence_id '
-        'WHERE sentences_fts MATCH ? ORDER BY score',
-        variables: [Variable<String>(query)],
-      ).get();
-      return dom.Ok(rows.map((row) {
-        final sid = row.read<String>('sid');
-        return dom.SearchHit(
-          sentenceId: dom.SentenceId(sid),
-          recordingId: dom.RecordingId(row.read<String>('rid')),
-          snippet: row.read<String>('snip'),
-          audioRef: dom.AudioRef(
-            segmentId: dom.SegmentId(row.read<String>('aseg')),
-            offsetMs: row.read<int>('aoff'),
-          ),
-          // bm25 ist kleiner = besser; als Score negieren (größer = besser).
-          score: -row.read<double>('score'),
-        );
-      }).toList());
+      final wordHits = await _queryIndex(
+        table: 'sentences_fts',
+        query: _asPhrase(term),
+        exact: true,
+      );
+
+      // Trigram braucht mindestens 3 Zeichen; darunter liefert es nichts und
+      // die Wortsuche ist ohnehin die richtige Antwort (z. B. „KI", „DB").
+      final substringHits = term.length < 3
+          ? const <dom.SearchHit>[]
+          : await _queryIndex(
+              table: 'sentences_trigram',
+              query: _asPhrase(term),
+              exact: false,
+            );
+
+      final seen = <String>{for (final h in wordHits) h.sentenceId.value};
+      return dom.Ok([
+        ...wordHits,
+        ...substringHits.where((h) => seen.add(h.sentenceId.value)),
+      ]);
     } catch (e) {
       return _dbErr(e);
     }
+  }
+
+  /// Nutzereingabe als FTS5-Phrase quoten.
+  ///
+  /// Ohne Quoting würden Zeichen wie `-`, `*` oder `"` als FTS5-Syntax gelesen —
+  /// eine Suche nach `Ein-/Ausgabe` wäre dann ein Syntaxfehler statt einer Suche.
+  String _asPhrase(String term) => '"${term.replaceAll('"', '""')}"';
+
+  Future<List<dom.SearchHit>> _queryIndex({
+    required String table,
+    required String query,
+    required bool exact,
+  }) async {
+    final rows = await _db.customSelect(
+      'SELECT f.sentence_id AS sid, '
+      "snippet($table, 1, '[', ']', '…', 12) AS snip, "
+      'bm25($table) AS score, '
+      's.recording_id AS rid, s.audio_segment_id AS aseg, '
+      's.audio_offset_ms AS aoff '
+      'FROM $table f '
+      'JOIN sentences s ON s.id = f.sentence_id '
+      'WHERE $table MATCH ? ORDER BY score',
+      variables: [Variable<String>(query)],
+    ).get();
+
+    return rows.map((row) {
+      // bm25 ist kleiner = besser; negiert wird größer = besser. Substring-
+      // Treffer bekommen zusätzlich einen Abschlag, damit die Rangfolge auch
+      // dann stimmt, wenn ein Aufrufer beide Listen erneut sortiert.
+      final score = -row.read<double>('score') - (exact ? 0 : 1000);
+      return dom.SearchHit(
+        sentenceId: dom.SentenceId(row.read<String>('sid')),
+        recordingId: dom.RecordingId(row.read<String>('rid')),
+        snippet: row.read<String>('snip'),
+        audioRef: dom.AudioRef(
+          segmentId: dom.SegmentId(row.read<String>('aseg')),
+          offsetMs: row.read<int>('aoff'),
+        ),
+        score: score,
+      );
+    }).toList();
   }
 
   dom.TranscriptSentence _toSentence(Sentence r) => dom.TranscriptSentence(

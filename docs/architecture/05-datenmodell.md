@@ -45,6 +45,13 @@ source(engine, model, version), edited_by_user(bool)`
 model(z. B. qwen2.5-7b-q4), based_on_transcript_hash`
 
 ## Indizes & Suche
+- **Zwei FTS5-Indizes** über `TranscriptSentence.text` (Entscheidung 9, deutsche
+  Tokenisierung — ab Schema v3):
+  - `sentences_fts` mit `unicode61 remove_diacritics 2` — Wortsuche, BM25-Rang, Snippet.
+  - `sentences_trigram` mit `trigram remove_diacritics 1` — Substringsuche, damit
+    Wortteile in Komposita gefunden werden (`Quantum` → „Zeitquantum").
+  Beide werden in **derselben Transaktion** wie der Satz gepflegt; Worttreffer stehen
+  in den Ergebnissen über Substringtreffern. Grenzen (ß/ss, Stammformen) siehe B-9.
 - **FTS5-Tabelle** über `TranscriptSentence.text` → BM25-Volltextsuche; Treffer trägt
   `audio_ref` → Sprung zur Audiostelle.
 - B-Tree-Indizes auf Fremdschlüsseln, `Segment.transcription_status`, Zeitfeldern

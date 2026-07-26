@@ -157,13 +157,54 @@ Fertig-Kriterium (DoD)**.
   - Nutzerkorrektur persistiert und überschreibt Confidence-Markierung. ⏳ (Feld + Anzeige
     vorhanden, Bearbeiten-UI offen — siehe oben)
 
-## M5 — Volltextsuche
+## M5 — Volltextsuche ✅ **ABGESCHLOSSEN**
+> **Abnahme-Ergebnisse:**
+> - **Deutsche Tokenisierung als dokumentierte Entscheidung** (B, Entscheidung 9):
+>   Hybrid aus `unicode61 remove_diacritics 2` (Wortsuche, Rang, Snippet) und
+>   `trigram remove_diacritics 1` (Substring/Komposita). An echten Beispielen gemessen,
+>   Optionen A/B/C im 6-Schritte-Schema gegenübergestellt.
+> - **Komposita gelöst:** `Quantum` findet „Zeitquantum", `wechsel` findet
+>   „Kontextwechsel", `verwaltung` findet „Speicherverwaltung". ✅
+> - **Umlaut-Faltung:** `Prazision` ⇄ „Präzision", `Uber` → „Über", `Ausfuhrung` →
+>   „Ausführung", unabhängig von Groß-/Kleinschreibung. ✅
+> - **Rangfolge:** exakter Worttreffer („Prozess") steht über dem Kompositum-Treffer
+>   („Prozessverwaltung") — sonst verdrängt das Kompositum den echten Treffer. ✅
+> - **Schema v3 + Migration:** Tokenizer-Wechsel erzwingt Neuaufbau **und** Neubefüllung
+>   der Indizes. Migrationstest prüft, dass die Kompositum-Suche vorher leer ist und
+>   danach trifft — ein bloßes „Tabelle existiert" würde den stillen Fehler durchlassen.
+>   **Real verifiziert:** die bestehende M4-Datenbank wurde beim App-Start migriert
+>   (`user_version 3`, alle Sätze in beiden Indizes, alle drei Suchmodi treffen). ✅
+> - **Index-Konsistenz (Crash-Safety auf Suchebene):** Beide Spiegel laufen über **einen**
+>   Schreibpfad in **derselben** Transaktion. Test mit erzwungenem Schreibfehler mitten im
+>   Vorgang belegt, dass Satz und beide Indizes gemeinsam zurückgerollt werden — sonst
+>   fände die Suche Geistertreffer ohne zugehörigen Satz. ✅
+> - **Sprung über den M4-Pfad:** Die Suche nutzt `AudioLocator` + `SegmentAudioPlayer`
+>   unverändert; kein zweiter Zeitachsen-Pfad. Integrationstest in der echten App:
+>   Treffer in **Segment 2** landet bei 30 000 ms (nicht 10 000, nicht 50 000). ✅
+> - **Eingabe-Robustheit:** Nutzereingabe wird als FTS5-Phrase gequotet — `Ein-/Ausgabe`,
+>   `AND`, `foo*`, `"` sind Suchtext, nicht Syntax (sonst Absturz statt Suche). ✅
+>
+> **Benannte v1-Grenzen** (dokumentiert in B-9, nicht stillschweigend):
+> 1. **ß/ss wird nicht gefaltet** — „Masseinheit" findet „Maßeinheit" nicht. Kein
+>    Tokenizer beherrscht es; ein eigener wäre nötig. Bewusst nicht in v1.
+> 2. **Kein Stemming/Lemmatisierung** — „laufen" findet „läuft" nicht.
+> 3. **Substringtreffer können Fehltreffer sein** (`Ohr` in `Rohr`); sie stehen deshalb
+>    hinter den Worttreffern.
+> 4. Semantische Suche ist v2 (Embeddings + sqlite-vec).
+>
+> **Nebenbefund — eigenes Ticket, NICHT in M5 behoben:** Die Tabellen tragen **keine
+> Fremdschlüssel**. `references()` im Drift-Schema erzeugt keine `REFERENCES`-Klausel;
+> geprüft für alle fünf Kerntabellen. Ein Satz mit nicht existierender `recording_id`
+> würde also angenommen. `PRAGMA foreign_keys = ON` ist jetzt gesetzt (verifiziert
+> wirksam, wo Constraints existieren) — die Constraints selbst nachzurüsten verlangt
+> einen Tabellen-Rebuild (SQLite kennt kein `ADD CONSTRAINT`) und gehört in ein eigenes
+> Schema-Ticket.
 - **Ziel:** FTS5-Suche über Transkripte in der UI; Treffer → Sprung zur Audiostelle (Kap. 05).
 - **Abhängigkeiten:** Kap. 05 · M1, M3, M4.
 - **DoD (testbar):**
-  - Suche nach bekanntem Begriff liefert die richtigen Sätze, nach Ranking sortiert.
-  - Treffer-Klick springt zur Audiostelle (nutzt M4).
-  - Umlaut-/Teilwortsuche verhält sich definiert (dokumentierter Tokenizer).
+  - Suche nach bekanntem Begriff liefert die richtigen Sätze, nach Ranking sortiert. ✅
+  - Treffer-Klick springt zur Audiostelle (nutzt M4). ✅
+  - Umlaut-/Teilwortsuche verhält sich definiert (dokumentierter Tokenizer). ✅
 
 ## M6 — Zusammenfassung (7B, eine Stufe)
 - **Ziel:** Summary-Engine (llama.cpp 7B, `temp 0`, strenger Prompt) → `summary.md`,

@@ -1,5 +1,7 @@
-/// Seite: Transkript einer Aufnahme lesen, anhören, unsichere Stellen prüfen (M4).
+/// Seite: Transkript lesen, anhören, durchsuchen (M4 + M5).
 library;
+
+import 'dart:async';
 
 import 'package:echonote_domain/echonote_domain.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'audio_player.dart';
 import 'di.dart';
+import 'search_view.dart';
 import 'transcript_view.dart';
 
 /// Lädt Sätze + Segmente einer Aufnahme und baut daraus den Locator.
@@ -41,6 +44,53 @@ class TranscriptPage extends ConsumerStatefulWidget {
 
 class _TranscriptPageState extends ConsumerState<TranscriptPage> {
   SentenceId? _currentId;
+  bool _searchOpen = false;
+  String _query = '';
+  List<SearchHit> _hits = const [];
+  bool _searching = false;
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  /// Sucht entkoppelt von der Tastatureingabe — sonst liefe pro Tastendruck
+  /// eine Abfrage über beide Indizes.
+  void _onQueryChanged(String value) {
+    setState(() {
+      _query = value;
+      if (value.trim().isEmpty) _hits = const [];
+    });
+    _debounce?.cancel();
+    if (value.trim().isEmpty) return;
+
+    _debounce = Timer(const Duration(milliseconds: 200), () async {
+      setState(() => _searching = true);
+      final result = await ref.read(transcriptRepositoryProvider).search(value);
+      if (!mounted) return;
+      setState(() {
+        _hits = result.fold((h) => h, (_) => const <SearchHit>[]);
+        _searching = false;
+      });
+    });
+  }
+
+  /// Springt zum Treffer — **derselbe** Pfad wie der Klick im Transkript.
+  Future<void> _jumpToHit(
+    SearchHit hit,
+    List<TranscriptSentence> sentences,
+    SegmentAudioPlayer player,
+  ) async {
+    final sentence = sentences.where((s) => s.id == hit.sentenceId).firstOrNull;
+    if (sentence == null) return;
+    setState(() {
+      _currentId = sentence.id;
+      _searchOpen = false;
+    });
+    await player.jumpToSentence(sentence);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,8 +98,20 @@ class _TranscriptPageState extends ConsumerState<TranscriptPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Transkript'),
+        title: Text(_searchOpen ? 'Suche' : 'Transkript'),
         actions: [
+          IconButton(
+            key: const Key('toggle-search'),
+            tooltip: _searchOpen ? 'Suche schließen' : 'Suchen',
+            icon: Icon(_searchOpen ? Icons.close : Icons.search),
+            onPressed: () => setState(() {
+              _searchOpen = !_searchOpen;
+              if (!_searchOpen) {
+                _query = '';
+                _hits = const [];
+              }
+            }),
+          ),
           IconButton(
             tooltip: 'Transkription starten',
             icon: const Icon(Icons.record_voice_over),
@@ -74,6 +136,18 @@ class _TranscriptPageState extends ConsumerState<TranscriptPage> {
         error: (e, _) => Center(child: Text('Fehler: $e')),
         data: (data) {
           final player = ref.read(audioPlayerProvider)..locator = data.locator;
+
+          if (_searchOpen) {
+            return SearchPanel(
+              query: _query,
+              hits: _hits,
+              locator: data.locator,
+              isSearching: _searching,
+              onQueryChanged: _onQueryChanged,
+              onHitTapped: (hit) => _jumpToHit(hit, data.sentences, player),
+            );
+          }
+
           return TranscriptView(
             sentences: data.sentences,
             currentSentenceId: _currentId,
