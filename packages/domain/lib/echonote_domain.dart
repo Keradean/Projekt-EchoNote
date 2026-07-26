@@ -10,6 +10,7 @@ import 'package:echonote_common/echonote_common.dart';
 // Voll re-exportieren, damit Konsumenten von `domain` alle Basis-Typen
 // (Result/Ok/Err, AppError, ErrorCodes, IDs, Logging) ohne Zusatzimport haben.
 export 'package:echonote_common/echonote_common.dart';
+export 'src/audio_locator.dart';
 
 // ===========================================================================
 // Enums

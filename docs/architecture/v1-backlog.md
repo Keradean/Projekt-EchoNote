@@ -106,17 +106,56 @@ Fertig-Kriterium (DoD)**.
     transkribieren → entladen mit **belegtem Peak-RSS-Abfall (VmHWM, wie in den Spikes)** →
     erst danach ist ein LLM-Load erlaubt. Das ist die FLOOR-OOM-Absicherung, kein Smoke-Test.
 
-## M4 — Transkript-Ansicht, Audio-Sprung & Markierung
-> **Offener Punkt aus M3:** Satz-**Granularität justieren** (`WhisperOptions.maxSegmentChars`
-> + `-sow`). Whisper fasste 20 s echtes Audio zu *einem* Satz zusammen. Das zählt **doppelt**:
-> zu grob für den Klick-Sprung **und** als Beleg-Einheit für das M6-Source-Grounding.
+## M4 — Transkript-Ansicht, Audio-Sprung & Markierung ✅ **ABGESCHLOSSEN**
+> **Abnahme-Ergebnisse:**
+> - **Satz-Granularität justiert:** `maxSegmentChars` **60** (+ `-sow`) als v1-Default, an
+>   echtem Vorlesungsaudio gemessen: Sätze von median **5,2 s → 2,8 s**. Trennt an
+>   Wortgrenzen sogar natürlicher als 90 (dort entstehen Waisen-Fragmente wie
+>   „Philosoph?"). Wirkt doppelt: Klick-Sprung **und** M6-Beleg-Einheit.
+> - **Zeitstempel-Präzision:** Satzgrenzen kommen jetzt vom **ersten/letzten echten Token**
+>   statt vom Segment-Rahmen. An echtem Audio lag der Rahmen bis **230 ms** vor dem ersten
+>   gesprochenen Wort — genau die Größenordnung, die beim Klicken auffällt. Auf den
+>   Segment-Rahmen begrenzt, damit ein Ausreißer nie aus dem Segment führt.
+> - **Unsicherheit ist unübersehbar:** Warnbanner über der Liste, Warnfläche + 6 px rote
+>   Kante, Icon, `[Unklare Passage HH:MM:SS]` in Fehlerfarbe/fett, Confidence in Prozent.
+>   Bewusst **nicht** ausgegraut. Per Golden-Bild visuell abgenommen.
+> - **Segmentgrenzen-Mapping:** `AudioLocator` (rein, framework-frei) mit 15 Tests inkl.
+>   Grenzfällen (exakt auf der Grenze → Folge-Segment, Hin-/Rückrechnung verlustfrei,
+>   Konsistenzprüfung beider Zeitachsen).
+> - **Echte App, echtes Audio, echtes libmpv:** Integrationstest fährt die reale Widget-
+>   Ansicht gegen echte Opus-Segmente und `media_kit`; Klick auf einen Satz in **Segment 2**
+>   landet bei 30 000 ms statt 50 000 ms. **Mutationsprobe bestanden**: mit absichtlich
+>   falschem Offset schlägt der Test fehl (erwartet 30 000, gemessen 50 000) — der Test hat
+>   also Zähne. Der Segment-1-Fall bleibt dabei grün, was zeigt, warum der **cross-segment**
+>   Fall der entscheidende ist.
+> - App startet und läuft stabil (`flutter run`/Bundle, 45 s, keine Dart-Exception).
+>
+> **Zwei echte Bugs gefunden — beide erst im Real-Pfad, nicht im Unit-Test:**
+> 1. **Sprungziel wurde von libmpv überschrieben.** Nach `open()` meldet libmpv Position 0;
+>    diese Meldung überschrieb das Sprungziel. Ein Beobachter sah „Segment 2, Position 0"
+>    und rechnete 20 000 statt 30 000. Behoben über ein Sprungziel, das führt, bis die
+>    gemeldete Position innerhalb der Toleranz ankommt.
+> 2. **Layout-Overflow in der Zeitstempel-Spalte** (Golden-Bild zeigte Flutters
+>    Overflow-Marker). Latent mit Roboto, real bei größerer Systemschrift. Text ist jetzt
+>    `Flexible` mit `clip`.
+>
+> **Offen (bewusst, nicht v1-blockierend):** Nutzerkorrektur (`edited_by_user`) ist im
+> Datenmodell und in der Anzeige vorhanden, aber noch **ohne Bearbeiten-UI** — das Feld
+> wird bisher nur gerendert, nicht gesetzt. Nachziehen, sobald die Transkript-Seite eine
+> Bearbeiten-Interaktion bekommt.
+>
+> **Prüf-Einschränkung:** Unter Wayland ohne `grim`/`xdotool` ist kein maus-gesteuerter
+> Klick auf das native Fenster automatisierbar. Ersatz: Integrationstest gegen die echte
+> Widget-Ansicht + echten Player, Golden-Bild für die visuelle Beurteilung, echter
+> App-Start zur Laufzeitprüfung.
 - **Ziel:** UI: Sätze anzeigen, **Klick → Audio an `audio_ref`**; unsichere Stellen als
   `[Unklare Passage]` hervorheben; Nutzerkorrektur (`edited_by_user`) (Kap. 12).
 - **Abhängigkeiten:** Kap. 12 · M3.
 - **DoD (testbar):**
-  - Widget-/Golden-Test: unsichere vs. sichere Sätze korrekt dargestellt.
-  - Klick auf einen Satz positioniert die Audiowiedergabe an der erwarteten Stelle (±Toleranz).
-  - Nutzerkorrektur persistiert und überschreibt Confidence-Markierung.
+  - Widget-/Golden-Test: unsichere vs. sichere Sätze korrekt dargestellt. ✅
+  - Klick auf einen Satz positioniert die Audiowiedergabe an der erwarteten Stelle (±Toleranz). ✅
+  - Nutzerkorrektur persistiert und überschreibt Confidence-Markierung. ⏳ (Feld + Anzeige
+    vorhanden, Bearbeiten-UI offen — siehe oben)
 
 ## M5 — Volltextsuche
 - **Ziel:** FTS5-Suche über Transkripte in der UI; Treffer → Sprung zur Audiostelle (Kap. 05).

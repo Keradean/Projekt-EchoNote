@@ -1,0 +1,10 @@
+# Die nächstgelegene Optionsdatei gewinnt. Ohne dieses explizite `include` würde
+# die Root-Konfiguration (strict-casts, strict-raw-types, prefer_final_locals,
+# avoid_print) für die App stillschweigend wegfallen.
+include: ../../analysis_options.yaml
+
+linter:
+  rules:
+    # Flutter-spezifische Ergänzungen zur Root-Konfiguration.
+    use_key_in_widget_constructors: true
+    avoid_unnecessary_containers: true

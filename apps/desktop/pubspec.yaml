@@ -9,6 +9,8 @@ dependencies:
   flutter:
     sdk: flutter
   drift: ^2.20.0
+  media_kit: ^1.1.10
+  media_kit_libs_linux: ^1.1.3
   flutter_riverpod: ^2.6.0
   echonote_common: ^0.1.0
   echonote_domain: ^0.1.0
@@ -20,6 +22,8 @@ dependencies:
   echonote_export: ^0.1.0
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   flutter_lints: ^5.0.0
 flutter:

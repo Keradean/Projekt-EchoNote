@@ -1,10 +1,17 @@
-/// EchoNote Desktop (v1) — M0-Einstieg. UI-Funktionen folgen ab M4.
+/// EchoNote Desktop (v1). Stand M4: Transkript lesen, anhören, unsichere
+/// Stellen erkennen. Aufnahme-UI folgt; die Engines darunter sind bereits echt.
 library;
 
+import 'package:echonote_domain/echonote_domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit/media_kit.dart';
+
+import 'transcript_page.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  MediaKit.ensureInitialized();
   runApp(const ProviderScope(child: EchoNoteApp()));
 }
 
@@ -16,18 +23,8 @@ class EchoNoteApp extends StatelessWidget {
     return MaterialApp(
       title: 'EchoNote',
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.indigo),
-      home: const _Placeholder(),
-    );
-  }
-}
-
-class _Placeholder extends StatelessWidget {
-  const _Placeholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(child: Text('EchoNote v1 — Skelett (M0)')),
+      // v1-Provisorium: feste Aufnahme-ID, bis die Projektübersicht steht (M7).
+      home: const TranscriptPage(recordingId: RecordingId('r1')),
     );
   }
 }

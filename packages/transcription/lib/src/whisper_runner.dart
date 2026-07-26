@@ -28,7 +28,7 @@ final class WhisperOptions {
     this.logprobThreshold = -1.0,
     this.entropyThreshold = 2.4,
     this.vadModelPath,
-    this.maxSegmentChars = 0,
+    this.maxSegmentChars = 60,
   });
 
   final String binaryPath;
@@ -47,9 +47,20 @@ final class WhisperOptions {
   /// Optionales Silero-VAD-Modell. Fehlt es, greifen nur die Schwellen oben.
   final String? vadModelPath;
 
-  /// Obergrenze der Segmentlänge in Zeichen (0 = natürliche Whisper-Segmente).
-  /// Steuert die Granularität des Sprungs zur Audiostelle (M4): Whisper fasst
-  /// längere Passagen ohne deutliche Pause sonst zu einem Block zusammen.
+  /// Obergrenze der Satzlänge in Zeichen (0 = natürliche Whisper-Segmente).
+  ///
+  /// Bestimmt die **Beleg-Granularität** und zählt doppelt: für den Klick-Sprung
+  /// (M4) und als Zitat-Einheit der Zusammenfassung (M6). An echtem Vorlesungs-
+  /// audio gemessen (60 s, large-v3-turbo):
+  ///
+  /// | `-ml` | Sätze | Dauer (median) |
+  /// |-------|-------|----------------|
+  /// | 0     |  8    | 5,2 s          |
+  /// | 60    | 13    | **2,8 s**      |
+  /// | 90    |  9    | 4,5 s          |
+  ///
+  /// v1-Default **60**: halbiert die Sprung-Unschärfe und trennt (mit `-sow`) an
+  /// Wortgrenzen sogar natürlicher als 90, wo Waisen-Fragmente entstehen.
   final int maxSegmentChars;
 }
 

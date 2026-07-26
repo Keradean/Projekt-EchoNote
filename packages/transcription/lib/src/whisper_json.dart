@@ -33,12 +33,16 @@ List<RawWhisperSegment> parseWhisperJson(Map<String, dynamic> json) {
     final text = (entry['text'] as String? ?? '').trim();
     if (offsets is! Map || text.isEmpty) continue;
 
-    final from = (offsets['from'] as num?)?.toInt() ?? 0;
-    final to = (offsets['to'] as num?)?.toInt() ?? from;
+    final segFrom = (offsets['from'] as num?)?.toInt() ?? 0;
+    final segTo = (offsets['to'] as num?)?.toInt() ?? segFrom;
 
     // Confidence = Mittel der Token-Wahrscheinlichkeiten dieses Segments.
+    // Zugleich die präzisen Satzgrenzen bestimmen (siehe unten).
     var sum = 0.0;
     var count = 0;
+    int? firstTokenFrom;
+    int? lastTokenTo;
+
     final tokens = entry['tokens'];
     if (tokens is List) {
       for (final t in tokens) {
@@ -48,9 +52,25 @@ List<RawWhisperSegment> parseWhisperJson(Map<String, dynamic> json) {
         if (p == null || _isSpecialToken(tText)) continue;
         sum += p;
         count++;
+
+        final tOff = t['offsets'];
+        if (tOff is Map) {
+          final tFrom = (tOff['from'] as num?)?.toInt();
+          final tTo = (tOff['to'] as num?)?.toInt();
+          if (tFrom != null) firstTokenFrom ??= tFrom;
+          if (tTo != null && tTo > 0) lastTokenTo = tTo;
+        }
       }
     }
     final confidence = count == 0 ? 0.0 : sum / count;
+
+    // Der Segment-Rahmen beginnt an echtem Audio messbar **vor** dem ersten
+    // gesprochenen Token (gemessen bis 230 ms). Für den Sprung zur Audiostelle
+    // ist der erste echte Token die genauere Marke — sonst landet der Klick
+    // systematisch zu früh. Auf den Segment-Rahmen begrenzt, damit ein
+    // fehlerhafter Token-Zeitstempel nie aus dem Segment herausführt.
+    final from = (firstTokenFrom ?? segFrom).clamp(segFrom, segTo);
+    final to = (lastTokenTo ?? segTo).clamp(from, segTo);
 
     out.add(RawWhisperSegment(
       text: text,
