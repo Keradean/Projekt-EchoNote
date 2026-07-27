@@ -396,6 +396,7 @@ class $RecordingsTable extends Recordings
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL REFERENCES projects(id) ON DELETE CASCADE',
   );
   static const VerificationMeta _titleMeta = const VerificationMeta('title');
   @override
@@ -948,6 +949,7 @@ class $SegmentsTable extends Segments with TableInfo<$SegmentsTable, Segment> {
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL REFERENCES recordings(id) ON DELETE CASCADE',
   );
   static const VerificationMeta _indexMeta = const VerificationMeta('index');
   @override
@@ -1617,6 +1619,7 @@ class $SentencesTable extends Sentences
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL REFERENCES recordings(id) ON DELETE CASCADE',
   );
   static const VerificationMeta _segmentIdMeta = const VerificationMeta(
     'segmentId',
@@ -1628,6 +1631,7 @@ class $SentencesTable extends Sentences
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL REFERENCES segments(id) ON DELETE CASCADE',
   );
   static const VerificationMeta _contentMeta = const VerificationMeta(
     'content',
@@ -2344,6 +2348,7 @@ class $SummariesTable extends Summaries
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL REFERENCES recordings(id) ON DELETE CASCADE',
   );
   static const VerificationMeta _contentMeta = const VerificationMeta(
     'content',
@@ -2808,6 +2813,44 @@ abstract class _$EchoNoteDatabase extends GeneratedDatabase {
     sentences,
     summaries,
   ];
+  @override
+  StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'projects',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('recordings', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'recordings',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('segments', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'recordings',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('sentences', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'segments',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('sentences', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'recordings',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('summaries', kind: UpdateKind.delete)],
+    ),
+  ]);
 }
 
 typedef $$ProjectsTableCreateCompanionBuilder =
@@ -2828,6 +2871,29 @@ typedef $$ProjectsTableUpdateCompanionBuilder =
       Value<String> defaultLanguage,
       Value<int> rowid,
     });
+
+final class $$ProjectsTableReferences
+    extends BaseReferences<_$EchoNoteDatabase, $ProjectsTable, Project> {
+  $$ProjectsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$RecordingsTable, List<Recording>>
+  _recordingsRefsTable(_$EchoNoteDatabase db) => MultiTypedResultKey.fromTable(
+    db.recordings,
+    aliasName: $_aliasNameGenerator(db.projects.id, db.recordings.projectId),
+  );
+
+  $$RecordingsTableProcessedTableManager get recordingsRefs {
+    final manager = $$RecordingsTableTableManager(
+      $_db,
+      $_db.recordings,
+    ).filter((f) => f.projectId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_recordingsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
 
 class $$ProjectsTableFilterComposer
     extends Composer<_$EchoNoteDatabase, $ProjectsTable> {
@@ -2862,6 +2928,31 @@ class $$ProjectsTableFilterComposer
     column: $table.defaultLanguage,
     builder: (column) => ColumnFilters(column),
   );
+
+  Expression<bool> recordingsRefs(
+    Expression<bool> Function($$RecordingsTableFilterComposer f) f,
+  ) {
+    final $$RecordingsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.recordings,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordingsTableFilterComposer(
+            $db: $db,
+            $table: $db.recordings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ProjectsTableOrderingComposer
@@ -2926,6 +3017,31 @@ class $$ProjectsTableAnnotationComposer
     column: $table.defaultLanguage,
     builder: (column) => column,
   );
+
+  Expression<T> recordingsRefs<T extends Object>(
+    Expression<T> Function($$RecordingsTableAnnotationComposer a) f,
+  ) {
+    final $$RecordingsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.recordings,
+      getReferencedColumn: (t) => t.projectId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordingsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.recordings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ProjectsTableTableManager
@@ -2939,12 +3055,9 @@ class $$ProjectsTableTableManager
           $$ProjectsTableAnnotationComposer,
           $$ProjectsTableCreateCompanionBuilder,
           $$ProjectsTableUpdateCompanionBuilder,
-          (
-            Project,
-            BaseReferences<_$EchoNoteDatabase, $ProjectsTable, Project>,
-          ),
+          (Project, $$ProjectsTableReferences),
           Project,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool recordingsRefs})
         > {
   $$ProjectsTableTableManager(_$EchoNoteDatabase db, $ProjectsTable table)
     : super(
@@ -2990,9 +3103,42 @@ class $$ProjectsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$ProjectsTableReferences(db, table, e),
+                ),
+              )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback: ({recordingsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [if (recordingsRefs) db.recordings],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (recordingsRefs)
+                    await $_getPrefetchedData<
+                      Project,
+                      $ProjectsTable,
+                      Recording
+                    >(
+                      currentTable: table,
+                      referencedTable: $$ProjectsTableReferences
+                          ._recordingsRefsTable(db),
+                      managerFromTypedResult: (p0) => $$ProjectsTableReferences(
+                        db,
+                        table,
+                        p0,
+                      ).recordingsRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where((e) => e.projectId == item.id),
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
         ),
       );
 }
@@ -3007,9 +3153,9 @@ typedef $$ProjectsTableProcessedTableManager =
       $$ProjectsTableAnnotationComposer,
       $$ProjectsTableCreateCompanionBuilder,
       $$ProjectsTableUpdateCompanionBuilder,
-      (Project, BaseReferences<_$EchoNoteDatabase, $ProjectsTable, Project>),
+      (Project, $$ProjectsTableReferences),
       Project,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool recordingsRefs})
     >;
 typedef $$RecordingsTableCreateCompanionBuilder =
     RecordingsCompanion Function({
@@ -3038,6 +3184,85 @@ typedef $$RecordingsTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
+final class $$RecordingsTableReferences
+    extends BaseReferences<_$EchoNoteDatabase, $RecordingsTable, Recording> {
+  $$RecordingsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ProjectsTable _projectIdTable(_$EchoNoteDatabase db) =>
+      db.projects.createAlias(
+        $_aliasNameGenerator(db.recordings.projectId, db.projects.id),
+      );
+
+  $$ProjectsTableProcessedTableManager get projectId {
+    final $_column = $_itemColumn<String>('project_id')!;
+
+    final manager = $$ProjectsTableTableManager(
+      $_db,
+      $_db.projects,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_projectIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$SegmentsTable, List<Segment>> _segmentsRefsTable(
+    _$EchoNoteDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.segments,
+    aliasName: $_aliasNameGenerator(db.recordings.id, db.segments.recordingId),
+  );
+
+  $$SegmentsTableProcessedTableManager get segmentsRefs {
+    final manager = $$SegmentsTableTableManager(
+      $_db,
+      $_db.segments,
+    ).filter((f) => f.recordingId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_segmentsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$SentencesTable, List<Sentence>>
+  _sentencesRefsTable(_$EchoNoteDatabase db) => MultiTypedResultKey.fromTable(
+    db.sentences,
+    aliasName: $_aliasNameGenerator(db.recordings.id, db.sentences.recordingId),
+  );
+
+  $$SentencesTableProcessedTableManager get sentencesRefs {
+    final manager = $$SentencesTableTableManager(
+      $_db,
+      $_db.sentences,
+    ).filter((f) => f.recordingId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_sentencesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$SummariesTable, List<Summary>>
+  _summariesRefsTable(_$EchoNoteDatabase db) => MultiTypedResultKey.fromTable(
+    db.summaries,
+    aliasName: $_aliasNameGenerator(db.recordings.id, db.summaries.recordingId),
+  );
+
+  $$SummariesTableProcessedTableManager get summariesRefs {
+    final manager = $$SummariesTableTableManager(
+      $_db,
+      $_db.summaries,
+    ).filter((f) => f.recordingId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_summariesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
 class $$RecordingsTableFilterComposer
     extends Composer<_$EchoNoteDatabase, $RecordingsTable> {
   $$RecordingsTableFilterComposer({
@@ -3049,11 +3274,6 @@ class $$RecordingsTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get projectId => $composableBuilder(
-    column: $table.projectId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3091,6 +3311,104 @@ class $$RecordingsTableFilterComposer
     column: $table.channels,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$ProjectsTableFilterComposer get projectId {
+    final $$ProjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> segmentsRefs(
+    Expression<bool> Function($$SegmentsTableFilterComposer f) f,
+  ) {
+    final $$SegmentsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.segments,
+      getReferencedColumn: (t) => t.recordingId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SegmentsTableFilterComposer(
+            $db: $db,
+            $table: $db.segments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> sentencesRefs(
+    Expression<bool> Function($$SentencesTableFilterComposer f) f,
+  ) {
+    final $$SentencesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sentences,
+      getReferencedColumn: (t) => t.recordingId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SentencesTableFilterComposer(
+            $db: $db,
+            $table: $db.sentences,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> summariesRefs(
+    Expression<bool> Function($$SummariesTableFilterComposer f) f,
+  ) {
+    final $$SummariesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.summaries,
+      getReferencedColumn: (t) => t.recordingId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummariesTableFilterComposer(
+            $db: $db,
+            $table: $db.summaries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$RecordingsTableOrderingComposer
@@ -3104,11 +3422,6 @@ class $$RecordingsTableOrderingComposer
   });
   ColumnOrderings<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get projectId => $composableBuilder(
-    column: $table.projectId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -3146,6 +3459,29 @@ class $$RecordingsTableOrderingComposer
     column: $table.channels,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$ProjectsTableOrderingComposer get projectId {
+    final $$ProjectsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableOrderingComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$RecordingsTableAnnotationComposer
@@ -3159,9 +3495,6 @@ class $$RecordingsTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get projectId =>
-      $composableBuilder(column: $table.projectId, builder: (column) => column);
 
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
@@ -3187,6 +3520,104 @@ class $$RecordingsTableAnnotationComposer
 
   GeneratedColumn<int> get channels =>
       $composableBuilder(column: $table.channels, builder: (column) => column);
+
+  $$ProjectsTableAnnotationComposer get projectId {
+    final $$ProjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.projectId,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> segmentsRefs<T extends Object>(
+    Expression<T> Function($$SegmentsTableAnnotationComposer a) f,
+  ) {
+    final $$SegmentsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.segments,
+      getReferencedColumn: (t) => t.recordingId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SegmentsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.segments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> sentencesRefs<T extends Object>(
+    Expression<T> Function($$SentencesTableAnnotationComposer a) f,
+  ) {
+    final $$SentencesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sentences,
+      getReferencedColumn: (t) => t.recordingId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SentencesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sentences,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> summariesRefs<T extends Object>(
+    Expression<T> Function($$SummariesTableAnnotationComposer a) f,
+  ) {
+    final $$SummariesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.summaries,
+      getReferencedColumn: (t) => t.recordingId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummariesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.summaries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$RecordingsTableTableManager
@@ -3200,12 +3631,14 @@ class $$RecordingsTableTableManager
           $$RecordingsTableAnnotationComposer,
           $$RecordingsTableCreateCompanionBuilder,
           $$RecordingsTableUpdateCompanionBuilder,
-          (
-            Recording,
-            BaseReferences<_$EchoNoteDatabase, $RecordingsTable, Recording>,
-          ),
+          (Recording, $$RecordingsTableReferences),
           Recording,
-          PrefetchHooks Function()
+          PrefetchHooks Function({
+            bool projectId,
+            bool segmentsRefs,
+            bool sentencesRefs,
+            bool summariesRefs,
+          })
         > {
   $$RecordingsTableTableManager(_$EchoNoteDatabase db, $RecordingsTable table)
     : super(
@@ -3267,9 +3700,129 @@ class $$RecordingsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$RecordingsTableReferences(db, table, e),
+                ),
+              )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback:
+              ({
+                projectId = false,
+                segmentsRefs = false,
+                sentencesRefs = false,
+                summariesRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (segmentsRefs) db.segments,
+                    if (sentencesRefs) db.sentences,
+                    if (summariesRefs) db.summaries,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (projectId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.projectId,
+                                    referencedTable: $$RecordingsTableReferences
+                                        ._projectIdTable(db),
+                                    referencedColumn:
+                                        $$RecordingsTableReferences
+                                            ._projectIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (segmentsRefs)
+                        await $_getPrefetchedData<
+                          Recording,
+                          $RecordingsTable,
+                          Segment
+                        >(
+                          currentTable: table,
+                          referencedTable: $$RecordingsTableReferences
+                              ._segmentsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$RecordingsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).segmentsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.recordingId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (sentencesRefs)
+                        await $_getPrefetchedData<
+                          Recording,
+                          $RecordingsTable,
+                          Sentence
+                        >(
+                          currentTable: table,
+                          referencedTable: $$RecordingsTableReferences
+                              ._sentencesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$RecordingsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).sentencesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.recordingId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (summariesRefs)
+                        await $_getPrefetchedData<
+                          Recording,
+                          $RecordingsTable,
+                          Summary
+                        >(
+                          currentTable: table,
+                          referencedTable: $$RecordingsTableReferences
+                              ._summariesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$RecordingsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).summariesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.recordingId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
         ),
       );
 }
@@ -3284,12 +3837,14 @@ typedef $$RecordingsTableProcessedTableManager =
       $$RecordingsTableAnnotationComposer,
       $$RecordingsTableCreateCompanionBuilder,
       $$RecordingsTableUpdateCompanionBuilder,
-      (
-        Recording,
-        BaseReferences<_$EchoNoteDatabase, $RecordingsTable, Recording>,
-      ),
+      (Recording, $$RecordingsTableReferences),
       Recording,
-      PrefetchHooks Function()
+      PrefetchHooks Function({
+        bool projectId,
+        bool segmentsRefs,
+        bool sentencesRefs,
+        bool summariesRefs,
+      })
     >;
 typedef $$SegmentsTableCreateCompanionBuilder =
     SegmentsCompanion Function({
@@ -3322,6 +3877,48 @@ typedef $$SegmentsTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
+final class $$SegmentsTableReferences
+    extends BaseReferences<_$EchoNoteDatabase, $SegmentsTable, Segment> {
+  $$SegmentsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $RecordingsTable _recordingIdTable(_$EchoNoteDatabase db) =>
+      db.recordings.createAlias(
+        $_aliasNameGenerator(db.segments.recordingId, db.recordings.id),
+      );
+
+  $$RecordingsTableProcessedTableManager get recordingId {
+    final $_column = $_itemColumn<String>('recording_id')!;
+
+    final manager = $$RecordingsTableTableManager(
+      $_db,
+      $_db.recordings,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_recordingIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$SentencesTable, List<Sentence>>
+  _sentencesRefsTable(_$EchoNoteDatabase db) => MultiTypedResultKey.fromTable(
+    db.sentences,
+    aliasName: $_aliasNameGenerator(db.segments.id, db.sentences.segmentId),
+  );
+
+  $$SentencesTableProcessedTableManager get sentencesRefs {
+    final manager = $$SentencesTableTableManager(
+      $_db,
+      $_db.sentences,
+    ).filter((f) => f.segmentId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_sentencesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
 class $$SegmentsTableFilterComposer
     extends Composer<_$EchoNoteDatabase, $SegmentsTable> {
   $$SegmentsTableFilterComposer({
@@ -3333,11 +3930,6 @@ class $$SegmentsTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get recordingId => $composableBuilder(
-    column: $table.recordingId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3385,6 +3977,54 @@ class $$SegmentsTableFilterComposer
     column: $table.transcriptionAttempts,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$RecordingsTableFilterComposer get recordingId {
+    final $$RecordingsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordingId,
+      referencedTable: $db.recordings,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordingsTableFilterComposer(
+            $db: $db,
+            $table: $db.recordings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> sentencesRefs(
+    Expression<bool> Function($$SentencesTableFilterComposer f) f,
+  ) {
+    final $$SentencesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sentences,
+      getReferencedColumn: (t) => t.segmentId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SentencesTableFilterComposer(
+            $db: $db,
+            $table: $db.sentences,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$SegmentsTableOrderingComposer
@@ -3398,11 +4038,6 @@ class $$SegmentsTableOrderingComposer
   });
   ColumnOrderings<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get recordingId => $composableBuilder(
-    column: $table.recordingId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -3450,6 +4085,29 @@ class $$SegmentsTableOrderingComposer
     column: $table.transcriptionAttempts,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$RecordingsTableOrderingComposer get recordingId {
+    final $$RecordingsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordingId,
+      referencedTable: $db.recordings,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordingsTableOrderingComposer(
+            $db: $db,
+            $table: $db.recordings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SegmentsTableAnnotationComposer
@@ -3463,11 +4121,6 @@ class $$SegmentsTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get recordingId => $composableBuilder(
-    column: $table.recordingId,
-    builder: (column) => column,
-  );
 
   GeneratedColumn<int> get index =>
       $composableBuilder(column: $table.index, builder: (column) => column);
@@ -3499,6 +4152,54 @@ class $$SegmentsTableAnnotationComposer
     column: $table.transcriptionAttempts,
     builder: (column) => column,
   );
+
+  $$RecordingsTableAnnotationComposer get recordingId {
+    final $$RecordingsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordingId,
+      referencedTable: $db.recordings,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordingsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.recordings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> sentencesRefs<T extends Object>(
+    Expression<T> Function($$SentencesTableAnnotationComposer a) f,
+  ) {
+    final $$SentencesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sentences,
+      getReferencedColumn: (t) => t.segmentId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SentencesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sentences,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$SegmentsTableTableManager
@@ -3512,12 +4213,9 @@ class $$SegmentsTableTableManager
           $$SegmentsTableAnnotationComposer,
           $$SegmentsTableCreateCompanionBuilder,
           $$SegmentsTableUpdateCompanionBuilder,
-          (
-            Segment,
-            BaseReferences<_$EchoNoteDatabase, $SegmentsTable, Segment>,
-          ),
+          (Segment, $$SegmentsTableReferences),
           Segment,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool recordingId, bool sentencesRefs})
         > {
   $$SegmentsTableTableManager(_$EchoNoteDatabase db, $SegmentsTable table)
     : super(
@@ -3587,9 +4285,77 @@ class $$SegmentsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$SegmentsTableReferences(db, table, e),
+                ),
+              )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback:
+              ({recordingId = false, sentencesRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [if (sentencesRefs) db.sentences],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (recordingId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.recordingId,
+                                    referencedTable: $$SegmentsTableReferences
+                                        ._recordingIdTable(db),
+                                    referencedColumn: $$SegmentsTableReferences
+                                        ._recordingIdTable(db)
+                                        .id,
+                                  )
+                                  as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (sentencesRefs)
+                        await $_getPrefetchedData<
+                          Segment,
+                          $SegmentsTable,
+                          Sentence
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SegmentsTableReferences
+                              ._sentencesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SegmentsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).sentencesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.segmentId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
         ),
       );
 }
@@ -3604,9 +4370,9 @@ typedef $$SegmentsTableProcessedTableManager =
       $$SegmentsTableAnnotationComposer,
       $$SegmentsTableCreateCompanionBuilder,
       $$SegmentsTableUpdateCompanionBuilder,
-      (Segment, BaseReferences<_$EchoNoteDatabase, $SegmentsTable, Segment>),
+      (Segment, $$SegmentsTableReferences),
       Segment,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool recordingId, bool sentencesRefs})
     >;
 typedef $$SentencesTableCreateCompanionBuilder =
     SentencesCompanion Function({
@@ -3641,6 +4407,49 @@ typedef $$SentencesTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
+final class $$SentencesTableReferences
+    extends BaseReferences<_$EchoNoteDatabase, $SentencesTable, Sentence> {
+  $$SentencesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $RecordingsTable _recordingIdTable(_$EchoNoteDatabase db) =>
+      db.recordings.createAlias(
+        $_aliasNameGenerator(db.sentences.recordingId, db.recordings.id),
+      );
+
+  $$RecordingsTableProcessedTableManager get recordingId {
+    final $_column = $_itemColumn<String>('recording_id')!;
+
+    final manager = $$RecordingsTableTableManager(
+      $_db,
+      $_db.recordings,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_recordingIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $SegmentsTable _segmentIdTable(_$EchoNoteDatabase db) =>
+      db.segments.createAlias(
+        $_aliasNameGenerator(db.sentences.segmentId, db.segments.id),
+      );
+
+  $$SegmentsTableProcessedTableManager get segmentId {
+    final $_column = $_itemColumn<String>('segment_id')!;
+
+    final manager = $$SegmentsTableTableManager(
+      $_db,
+      $_db.segments,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_segmentIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
 class $$SentencesTableFilterComposer
     extends Composer<_$EchoNoteDatabase, $SentencesTable> {
   $$SentencesTableFilterComposer({
@@ -3652,16 +4461,6 @@ class $$SentencesTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get recordingId => $composableBuilder(
-    column: $table.recordingId,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get segmentId => $composableBuilder(
-    column: $table.segmentId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3709,6 +4508,52 @@ class $$SentencesTableFilterComposer
     column: $table.editedByUser,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$RecordingsTableFilterComposer get recordingId {
+    final $$RecordingsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordingId,
+      referencedTable: $db.recordings,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordingsTableFilterComposer(
+            $db: $db,
+            $table: $db.recordings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$SegmentsTableFilterComposer get segmentId {
+    final $$SegmentsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.segmentId,
+      referencedTable: $db.segments,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SegmentsTableFilterComposer(
+            $db: $db,
+            $table: $db.segments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SentencesTableOrderingComposer
@@ -3722,16 +4567,6 @@ class $$SentencesTableOrderingComposer
   });
   ColumnOrderings<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get recordingId => $composableBuilder(
-    column: $table.recordingId,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get segmentId => $composableBuilder(
-    column: $table.segmentId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -3779,6 +4614,52 @@ class $$SentencesTableOrderingComposer
     column: $table.editedByUser,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$RecordingsTableOrderingComposer get recordingId {
+    final $$RecordingsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordingId,
+      referencedTable: $db.recordings,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordingsTableOrderingComposer(
+            $db: $db,
+            $table: $db.recordings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$SegmentsTableOrderingComposer get segmentId {
+    final $$SegmentsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.segmentId,
+      referencedTable: $db.segments,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SegmentsTableOrderingComposer(
+            $db: $db,
+            $table: $db.segments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SentencesTableAnnotationComposer
@@ -3792,14 +4673,6 @@ class $$SentencesTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get recordingId => $composableBuilder(
-    column: $table.recordingId,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get segmentId =>
-      $composableBuilder(column: $table.segmentId, builder: (column) => column);
 
   GeneratedColumn<String> get content =>
       $composableBuilder(column: $table.content, builder: (column) => column);
@@ -3837,6 +4710,52 @@ class $$SentencesTableAnnotationComposer
     column: $table.editedByUser,
     builder: (column) => column,
   );
+
+  $$RecordingsTableAnnotationComposer get recordingId {
+    final $$RecordingsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordingId,
+      referencedTable: $db.recordings,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordingsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.recordings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$SegmentsTableAnnotationComposer get segmentId {
+    final $$SegmentsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.segmentId,
+      referencedTable: $db.segments,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SegmentsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.segments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SentencesTableTableManager
@@ -3850,12 +4769,9 @@ class $$SentencesTableTableManager
           $$SentencesTableAnnotationComposer,
           $$SentencesTableCreateCompanionBuilder,
           $$SentencesTableUpdateCompanionBuilder,
-          (
-            Sentence,
-            BaseReferences<_$EchoNoteDatabase, $SentencesTable, Sentence>,
-          ),
+          (Sentence, $$SentencesTableReferences),
           Sentence,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool recordingId, bool segmentId})
         > {
   $$SentencesTableTableManager(_$EchoNoteDatabase db, $SentencesTable table)
     : super(
@@ -3929,9 +4845,67 @@ class $$SentencesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$SentencesTableReferences(db, table, e),
+                ),
+              )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback: ({recordingId = false, segmentId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (recordingId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.recordingId,
+                                referencedTable: $$SentencesTableReferences
+                                    ._recordingIdTable(db),
+                                referencedColumn: $$SentencesTableReferences
+                                    ._recordingIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+                    if (segmentId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.segmentId,
+                                referencedTable: $$SentencesTableReferences
+                                    ._segmentIdTable(db),
+                                referencedColumn: $$SentencesTableReferences
+                                    ._segmentIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
         ),
       );
 }
@@ -3946,9 +4920,9 @@ typedef $$SentencesTableProcessedTableManager =
       $$SentencesTableAnnotationComposer,
       $$SentencesTableCreateCompanionBuilder,
       $$SentencesTableUpdateCompanionBuilder,
-      (Sentence, BaseReferences<_$EchoNoteDatabase, $SentencesTable, Sentence>),
+      (Sentence, $$SentencesTableReferences),
       Sentence,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool recordingId, bool segmentId})
     >;
 typedef $$SummariesTableCreateCompanionBuilder =
     SummariesCompanion Function({
@@ -3973,6 +4947,30 @@ typedef $$SummariesTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
+final class $$SummariesTableReferences
+    extends BaseReferences<_$EchoNoteDatabase, $SummariesTable, Summary> {
+  $$SummariesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $RecordingsTable _recordingIdTable(_$EchoNoteDatabase db) =>
+      db.recordings.createAlias(
+        $_aliasNameGenerator(db.summaries.recordingId, db.recordings.id),
+      );
+
+  $$RecordingsTableProcessedTableManager get recordingId {
+    final $_column = $_itemColumn<String>('recording_id')!;
+
+    final manager = $$RecordingsTableTableManager(
+      $_db,
+      $_db.recordings,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_recordingIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
 class $$SummariesTableFilterComposer
     extends Composer<_$EchoNoteDatabase, $SummariesTable> {
   $$SummariesTableFilterComposer({
@@ -3984,11 +4982,6 @@ class $$SummariesTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get recordingId => $composableBuilder(
-    column: $table.recordingId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4016,6 +5009,29 @@ class $$SummariesTableFilterComposer
     column: $table.basedOnTranscriptHash,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$RecordingsTableFilterComposer get recordingId {
+    final $$RecordingsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordingId,
+      referencedTable: $db.recordings,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordingsTableFilterComposer(
+            $db: $db,
+            $table: $db.recordings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SummariesTableOrderingComposer
@@ -4029,11 +5045,6 @@ class $$SummariesTableOrderingComposer
   });
   ColumnOrderings<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get recordingId => $composableBuilder(
-    column: $table.recordingId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -4061,6 +5072,29 @@ class $$SummariesTableOrderingComposer
     column: $table.basedOnTranscriptHash,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$RecordingsTableOrderingComposer get recordingId {
+    final $$RecordingsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordingId,
+      referencedTable: $db.recordings,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordingsTableOrderingComposer(
+            $db: $db,
+            $table: $db.recordings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SummariesTableAnnotationComposer
@@ -4074,11 +5108,6 @@ class $$SummariesTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get recordingId => $composableBuilder(
-    column: $table.recordingId,
-    builder: (column) => column,
-  );
 
   GeneratedColumn<String> get content =>
       $composableBuilder(column: $table.content, builder: (column) => column);
@@ -4096,6 +5125,29 @@ class $$SummariesTableAnnotationComposer
     column: $table.basedOnTranscriptHash,
     builder: (column) => column,
   );
+
+  $$RecordingsTableAnnotationComposer get recordingId {
+    final $$RecordingsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.recordingId,
+      referencedTable: $db.recordings,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RecordingsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.recordings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SummariesTableTableManager
@@ -4109,12 +5161,9 @@ class $$SummariesTableTableManager
           $$SummariesTableAnnotationComposer,
           $$SummariesTableCreateCompanionBuilder,
           $$SummariesTableUpdateCompanionBuilder,
-          (
-            Summary,
-            BaseReferences<_$EchoNoteDatabase, $SummariesTable, Summary>,
-          ),
+          (Summary, $$SummariesTableReferences),
           Summary,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool recordingId})
         > {
   $$SummariesTableTableManager(_$EchoNoteDatabase db, $SummariesTable table)
     : super(
@@ -4168,9 +5217,54 @@ class $$SummariesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$SummariesTableReferences(db, table, e),
+                ),
+              )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback: ({recordingId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (recordingId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.recordingId,
+                                referencedTable: $$SummariesTableReferences
+                                    ._recordingIdTable(db),
+                                referencedColumn: $$SummariesTableReferences
+                                    ._recordingIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
         ),
       );
 }
@@ -4185,9 +5279,9 @@ typedef $$SummariesTableProcessedTableManager =
       $$SummariesTableAnnotationComposer,
       $$SummariesTableCreateCompanionBuilder,
       $$SummariesTableUpdateCompanionBuilder,
-      (Summary, BaseReferences<_$EchoNoteDatabase, $SummariesTable, Summary>),
+      (Summary, $$SummariesTableReferences),
       Summary,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool recordingId})
     >;
 
 class $EchoNoteDatabaseManager {

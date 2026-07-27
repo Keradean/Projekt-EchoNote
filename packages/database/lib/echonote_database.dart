@@ -26,7 +26,12 @@ class Projects extends Table {
 
 class Recordings extends Table {
   TextColumn get id => text()();
-  TextColumn get projectId => text().references(Projects, #id)();
+  // `references()` allein erzeugt in Drift KEINE DDL-Constraint (es dient der
+  // typsicheren Join-API). Für einen echten Fremdschlüssel inkl. CASCADE muss
+  // die Klausel explizit gesetzt werden — `customConstraint` ersetzt dabei alle
+  // Constraints der Spalte, `NOT NULL` gehört deshalb mit hinein.
+  TextColumn get projectId => text().references(Projects, #id).customConstraint(
+      'NOT NULL REFERENCES projects(id) ON DELETE CASCADE')();
   TextColumn get title => text()();
   DateTimeColumn get startedAt => dateTime()();
   DateTimeColumn get endedAt => dateTime().nullable()();
@@ -40,7 +45,9 @@ class Recordings extends Table {
 
 class Segments extends Table {
   TextColumn get id => text()();
-  TextColumn get recordingId => text().references(Recordings, #id)();
+  TextColumn get recordingId => text()
+      .references(Recordings, #id)
+      .customConstraint('NOT NULL REFERENCES recordings(id) ON DELETE CASCADE')();
   IntColumn get index => integer()();
   TextColumn get filePath => text()();
   IntColumn get startMs => integer()();
@@ -58,8 +65,12 @@ class Segments extends Table {
 
 class Sentences extends Table {
   TextColumn get id => text()();
-  TextColumn get recordingId => text().references(Recordings, #id)();
-  TextColumn get segmentId => text().references(Segments, #id)();
+  TextColumn get recordingId => text()
+      .references(Recordings, #id)
+      .customConstraint('NOT NULL REFERENCES recordings(id) ON DELETE CASCADE')();
+  TextColumn get segmentId => text()
+      .references(Segments, #id)
+      .customConstraint('NOT NULL REFERENCES segments(id) ON DELETE CASCADE')();
   TextColumn get content => text()(); // 'text' kollidiert mit Drifts text()-Builder
   IntColumn get startMs => integer()();
   IntColumn get endMs => integer()();
@@ -75,7 +86,9 @@ class Sentences extends Table {
 
 class Summaries extends Table {
   TextColumn get id => text()();
-  TextColumn get recordingId => text().references(Recordings, #id)();
+  TextColumn get recordingId => text()
+      .references(Recordings, #id)
+      .customConstraint('NOT NULL REFERENCES recordings(id) ON DELETE CASCADE')();
   TextColumn get content => text()(); // 'text' kollidiert mit Drifts text()-Builder
   DateTimeColumn get createdAt => dateTime()();
   TextColumn get level => text().withDefault(const Constant('standard'))();
@@ -98,13 +111,14 @@ class EchoNoteDatabase extends _$EchoNoteDatabase {
   factory EchoNoteDatabase.memory() => EchoNoteDatabase(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async {
           await m.createAll();
           await _createSearchIndexes(this);
+          await _createIndexSyncTriggers(this);
         },
         onUpgrade: (m, from, to) async {
           // v2 (M3): persistierter Versuchszähler für Retry/dead_letter.
@@ -120,14 +134,37 @@ class EchoNoteDatabase extends _$EchoNoteDatabase {
             await _createSearchIndexes(this);
             await _rebuildSearchIndexes(this);
           }
+          // v4 (M5.5): Referenz-Integrität. Die Tabellen trugen bisher keine
+          // Fremdschlüssel — ein gelöschtes Projekt ließ Aufnahmen, Segmente,
+          // Sätze UND beide Suchindizes zurück; der Inhalt blieb auffindbar.
+          if (from < 4) {
+            await _upgradeToReferentialIntegrity(this);
+          }
         },
         beforeOpen: (details) async {
           // SQLite prüft Fremdschlüssel nur, wenn es pro Verbindung eingeschaltet
-          // wird — sonst sind die `references()` im Schema reine Deklaration.
-          // Ohne das nähme die DB einen Satz an, dessen Aufnahme es nicht gibt.
+          // wird — ohne das bleiben die Klauseln im Schema wirkungslos.
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
+}
+
+/// Verlängert `ON DELETE CASCADE` bis in die **virtuellen** FTS-Tabellen.
+///
+/// Fremdschlüssel greifen dort nicht: `sentences_fts`/`sentences_trigram` sind
+/// FTS5-Virtualtabellen und können gar nicht Ziel einer Constraint sein. Ohne
+/// diese Trigger räumte ein Cascade zwar die Sätze ab, ließe aber die Indexzeilen
+/// stehen — gelöschte Inhalte blieben also weiter auffindbar. Der Trigger sitzt
+/// bewusst in der Datenbank statt im Repository: Er gilt für **jeden** Löschpfad,
+/// auch für Cascades, die kein Dart-Code je anfasst.
+Future<void> _createIndexSyncTriggers(EchoNoteDatabase db) async {
+  await db.customStatement('''
+    CREATE TRIGGER IF NOT EXISTS sentences_ad_fts AFTER DELETE ON sentences
+    BEGIN
+      DELETE FROM sentences_fts WHERE sentence_id = OLD.id;
+      DELETE FROM sentences_trigram WHERE sentence_id = OLD.id;
+    END
+  ''');
 }
 
 /// Legt beide Suchindizes an (Entscheidung 9).
@@ -145,6 +182,146 @@ Future<void> _createSearchIndexes(EchoNoteDatabase db) async {
     'CREATE VIRTUAL TABLE IF NOT EXISTS sentences_trigram USING fts5('
     "sentence_id UNINDEXED, text, tokenize = 'trigram remove_diacritics 1')",
   );
+}
+
+/// Rüstet Fremdschlüssel nach (Schema v4, M5.5).
+///
+/// Zwei Schritte, die beide nötig sind:
+/// 1. **Bestehende Waisen entfernen.** Der Rebuild verhindert nur *künftige*
+///    Waisen. Was durch frühere Löschungen schon verwaist ist, bliebe sonst
+///    sauber ins neue Schema migriert — samt der Indexzeilen, über die es
+///    weiterhin auffindbar wäre.
+/// 2. **Tabellen mit Constraints neu erzeugen.** SQLite kennt kein
+///    `ALTER TABLE … ADD CONSTRAINT`; der einzige Weg ist Kopieren-und-Ersetzen.
+Future<void> _upgradeToReferentialIntegrity(EchoNoteDatabase db) async {
+  await purgeOrphans(db);
+
+  // --- 2) Tabellen mit Fremdschlüsseln neu aufbauen ---
+  // Kinder zuerst, damit beim Umbenennen keine Referenz ins Leere zeigt.
+  await _rebuildWithConstraints(
+    db,
+    table: 'sentences',
+    columns: 'id, recording_id, segment_id, content, start_ms, end_ms, '
+        'confidence, audio_segment_id, audio_offset_ms, is_uncertain, model, '
+        'edited_by_user',
+    ddl: '''
+      "id" TEXT NOT NULL,
+      "recording_id" TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+      "segment_id" TEXT NOT NULL REFERENCES segments(id) ON DELETE CASCADE,
+      "content" TEXT NOT NULL,
+      "start_ms" INTEGER NOT NULL,
+      "end_ms" INTEGER NOT NULL,
+      "confidence" REAL NOT NULL,
+      "audio_segment_id" TEXT NOT NULL,
+      "audio_offset_ms" INTEGER NOT NULL,
+      "is_uncertain" INTEGER NOT NULL DEFAULT 0 CHECK ("is_uncertain" IN (0, 1)),
+      "model" TEXT NOT NULL DEFAULT '',
+      "edited_by_user" INTEGER NOT NULL DEFAULT 0 CHECK ("edited_by_user" IN (0, 1)),
+      PRIMARY KEY ("id")''',
+  );
+  await _rebuildWithConstraints(
+    db,
+    table: 'summaries',
+    columns: 'id, recording_id, content, created_at, level, model, '
+        'based_on_transcript_hash',
+    ddl: '''
+      "id" TEXT NOT NULL,
+      "recording_id" TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+      "content" TEXT NOT NULL,
+      "created_at" INTEGER NOT NULL,
+      "level" TEXT NOT NULL DEFAULT 'standard',
+      "model" TEXT NOT NULL DEFAULT '',
+      "based_on_transcript_hash" TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY ("id")''',
+  );
+  await _rebuildWithConstraints(
+    db,
+    table: 'segments',
+    columns: 'id, recording_id, "index", file_path, start_ms, end_ms, '
+        'byte_size, sha256, finalized, transcription_status, '
+        'transcription_attempts',
+    ddl: '''
+      "id" TEXT NOT NULL,
+      "recording_id" TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+      "index" INTEGER NOT NULL,
+      "file_path" TEXT NOT NULL,
+      "start_ms" INTEGER NOT NULL,
+      "end_ms" INTEGER NOT NULL,
+      "byte_size" INTEGER NOT NULL DEFAULT 0,
+      "sha256" TEXT NULL,
+      "finalized" INTEGER NOT NULL DEFAULT 0 CHECK ("finalized" IN (0, 1)),
+      "transcription_status" TEXT NOT NULL DEFAULT 'pending',
+      "transcription_attempts" INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY ("id")''',
+  );
+  await _rebuildWithConstraints(
+    db,
+    table: 'recordings',
+    columns: 'id, project_id, title, started_at, ended_at, duration_ms, '
+        'status, sample_rate, channels',
+    ddl: '''
+      "id" TEXT NOT NULL,
+      "project_id" TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      "title" TEXT NOT NULL,
+      "started_at" INTEGER NOT NULL,
+      "ended_at" INTEGER NULL,
+      "duration_ms" INTEGER NOT NULL DEFAULT 0,
+      "status" TEXT NOT NULL DEFAULT 'idle',
+      "sample_rate" INTEGER NOT NULL DEFAULT 16000,
+      "channels" INTEGER NOT NULL DEFAULT 1,
+      PRIMARY KEY ("id")''',
+  );
+
+  await _createIndexSyncTriggers(db);
+}
+
+/// Entfernt verwaiste Datensätze aus Kerntabellen **und** beiden Suchindizes.
+///
+/// **Reihenfolge ist entscheidend: von der Wurzel abwärts.** Verwaisung pflanzt
+/// sich nach unten fort — löscht man erst die Sätze, gelten sie noch als gültig,
+/// weil ihre Aufnahme in diesem Moment existiert; erst deren späteres Entfernen
+/// macht sie zu Waisen, und dann ist die Prüfung längst vorbei. Genau dieser
+/// Fehler blieb im Unit-Test unsichtbar (dort räumte CASCADE nach) und trat erst
+/// bei der echten Migration alter Tabellen ohne Constraints zutage.
+///
+/// Öffentlich, damit Tests **diese** Implementierung prüfen statt einer Kopie,
+/// die stillschweigend auseinanderlaufen könnte.
+Future<void> purgeOrphans(EchoNoteDatabase db) async {
+  await db.customStatement(
+    'DELETE FROM recordings WHERE project_id NOT IN (SELECT id FROM projects)',
+  );
+  await db.customStatement(
+    'DELETE FROM segments WHERE recording_id NOT IN (SELECT id FROM recordings)',
+  );
+  await db.customStatement(
+    'DELETE FROM summaries WHERE recording_id NOT IN (SELECT id FROM recordings)',
+  );
+  await db.customStatement(
+    'DELETE FROM sentences WHERE recording_id NOT IN (SELECT id FROM recordings) '
+    'OR segment_id NOT IN (SELECT id FROM segments)',
+  );
+  // Indexzeilen ohne zugehörigen Satz: der Grund, warum gelöschte Inhalte
+  // bisher weiter in der Suche auftauchten.
+  for (final table in const ['sentences_fts', 'sentences_trigram']) {
+    await db.customStatement(
+      'DELETE FROM $table WHERE sentence_id NOT IN (SELECT id FROM sentences)',
+    );
+  }
+}
+
+/// Kopiert eine Tabelle in eine Fassung mit Constraints (SQLite-Standardweg).
+Future<void> _rebuildWithConstraints(
+  EchoNoteDatabase db, {
+  required String table,
+  required String columns,
+  required String ddl,
+}) async {
+  await db.customStatement('CREATE TABLE "${table}_new" ($ddl)');
+  await db.customStatement(
+    'INSERT INTO "${table}_new" ($columns) SELECT $columns FROM "$table"',
+  );
+  await db.customStatement('DROP TABLE "$table"');
+  await db.customStatement('ALTER TABLE "${table}_new" RENAME TO "$table"');
 }
 
 /// Befüllt beide Indizes aus der Wahrheitsquelle `sentences` neu.

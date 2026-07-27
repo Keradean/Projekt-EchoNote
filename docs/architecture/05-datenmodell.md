@@ -57,6 +57,18 @@ model(z. B. qwen2.5-7b-q4), based_on_transcript_hash`
 - B-Tree-Indizes auf Fremdschlüsseln, `Segment.transcription_status`, Zeitfeldern
   (`start_ms`) für schnelle Transkript-/Sprung-Navigation.
 
+## Referenz-Integrität (ab Schema v4)
+Die Besitzkette Projekt→Aufnahme→Segment→Satz/Summary trägt Fremdschlüssel mit
+`ON DELETE CASCADE`. Zwei Fallstricke sind dabei ausdrücklich adressiert:
+- **`references()` allein genügt in Drift nicht** — es erzeugt keine DDL-Constraint
+  (es dient der typsicheren Join-API). Nötig ist `customConstraint`.
+- **`CASCADE` erreicht die FTS-Tabellen nicht** — Virtualtabellen können kein
+  Constraint-Ziel sein. Ein `AFTER DELETE`-Trigger auf `sentences` räumt deshalb
+  beide Suchindizes mit ab. Ohne ihn blieben gelöschte Inhalte auffindbar.
+
+Damit ist „Projekt sicher löschen" (Kap. 08, M7) auf DB-Ebene abgesichert und nicht
+von der Disziplin einzelner Löschpfade abhängig.
+
 ## Migrationen
 - Drift-versioniert, typisiert, mit Test je Schema-Schritt. **v1.1** fügt Verschlüsselung
   hinzu (Datei-/Key-Ebene, keine Tabellenänderung). **v2** ergänzt Entitäten (siehe unten).

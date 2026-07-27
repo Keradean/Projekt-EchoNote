@@ -192,13 +192,55 @@ Fertig-Kriterium (DoD)**.
 >    hinter den Worttreffern.
 > 4. Semantische Suche ist v2 (Embeddings + sqlite-vec).
 >
-> **Nebenbefund — eigenes Ticket, NICHT in M5 behoben:** Die Tabellen tragen **keine
-> Fremdschlüssel**. `references()` im Drift-Schema erzeugt keine `REFERENCES`-Klausel;
-> geprüft für alle fünf Kerntabellen. Ein Satz mit nicht existierender `recording_id`
-> würde also angenommen. `PRAGMA foreign_keys = ON` ist jetzt gesetzt (verifiziert
-> wirksam, wo Constraints existieren) — die Constraints selbst nachzurüsten verlangt
-> einen Tabellen-Rebuild (SQLite kennt kein `ADD CONSTRAINT`) und gehört in ein eigenes
-> Schema-Ticket.
+> **Nebenbefund → in M5.5 behoben** (siehe unten): Die Tabellen trugen keine
+> Fremdschlüssel; `references()` erzeugt in Drift keine `REFERENCES`-Klausel.
+
+## M5.5 — Referenz-Integrität ✅ **ABGESCHLOSSEN**
+> **Warum vorgezogen:** Der Befund war kein Schönheitsfehler, sondern ein **aktiver
+> Defekt mit Privacy-Wirkung**. Gemessen vor der Behebung: Ein gelöschtes Projekt ließ
+> Aufnahmen, Segmente, Sätze **und beide Suchindizes** zurück — der Inhalt blieb
+> vollständig durchsuchbar. Da M6 sein Source-Grounding (Aussage→Satz→Zeitstempel) auf
+> genau diese Referenzen stützt, wurde M5.5 **vor** M6 gezogen.
+>
+> **Umfang — zwei Teile, die beide nötig sind:**
+> - **Fremdschlüssel mit `ON DELETE CASCADE`** über die Besitzkette
+>   Projekt→Aufnahme→Segment→Satz/Summary. Erkenntnis: `references()` allein erzeugt in
+>   Drift **keine** DDL-Constraint (es dient der typsicheren Join-API) — nötig ist
+>   `customConstraint`. Schema v4 baut die Tabellen dafür neu auf (SQLite kennt kein
+>   `ALTER TABLE … ADD CONSTRAINT`).
+> - **DB-Trigger für die Suchindizes.** `CASCADE` erreicht `sentences_fts`/
+>   `sentences_trigram` **nicht** — FTS5-Virtualtabellen können kein Constraint-Ziel
+>   sein. Ohne Trigger wären die Tabellen aufgeräumt, die Inhalte aber weiter auffindbar.
+>   Der Trigger sitzt bewusst in der DB, nicht im Repository: Er gilt für jeden
+>   Löschpfad, auch für Cascades, die kein Dart-Code anfasst.
+>
+> **Migration bereinigt den Altbestand aktiv** — der Rebuild verhindert nur *künftige*
+> Waisen; bereits vorhandene würden sonst sauber ins neue Schema mitwandern.
+>
+> **Im Real-Test gefundener Logikfehler (nur dort sichtbar):** Die Bereinigung lief
+> zunächst *kindzuerst*. Falsch — Verwaisung pflanzt sich von der Wurzel **abwärts**
+> fort: Beim Prüfen der Sätze existierte die Aufnahme noch, sie galten als gültig; erst
+> deren späteres Entfernen machte sie zu Waisen. Der Unit-Test verdeckte das, weil dort
+> die v4-Tabellen bereits CASCADE hatten und automatisch nachräumten. Behoben durch
+> **Reihenfolge von der Wurzel abwärts**; der Test ruft jetzt die **echte**
+> `purgeOrphans`-Implementierung unter Migrationsbedingungen (Fremdschlüssel aus) auf
+> statt einer Kopie der SQL-Folge.
+>
+> **Abnahme (gemessen, real):**
+> - Fremdschlüssel greifen: Satz/Segment mit unbekannter Aufnahme wird abgelehnt. ✅
+> - Projekt löschen leert alle Kindtabellen **und** beide Indizes; alle drei Suchmodi
+>   liefern 0 Treffer. ✅
+> - Anderes Projekt bleibt dabei unberührt und durchsuchbar. ✅
+> - **Echte v3→v4-Migration** mit vorab eingepflanzter Waise: vorher in allen drei Modi
+>   findbar, danach überall verschwunden; gültiger Bestand intakt (4/4/4);
+>   **FK-Verstöße 2 → 0**. ✅
+> - **End-to-End an der echten migrierten DB:** Projekt löschen → 0/0/0/0 in allen
+>   Kindtabellen, 0/0 in beiden Indizes, 0 Treffer in allen Suchmodi, 0 FK-Verstöße. ✅
+> - **Mutationsprobe:** Trigger entfernt → Indexzeilen überleben den Cascade, Test
+>   schlägt genau an der Trigger-Zusage fehl. ✅
+>
+> **Nebeneffekt:** Die Löschsemantik für M7 („Projekt sicher löschen") ist damit vorab
+> geklärt statt dort improvisiert.
 - **Ziel:** FTS5-Suche über Transkripte in der UI; Treffer → Sprung zur Audiostelle (Kap. 05).
 - **Abhängigkeiten:** Kap. 05 · M1, M3, M4.
 - **DoD (testbar):**

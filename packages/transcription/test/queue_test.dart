@@ -89,8 +89,16 @@ void main() {
   });
   tearDown(() => db.close());
 
-  test('Schema ist auf v3 (Versuchszähler M3 + deutsche Tokenisierung M5)', () {
-    expect(db.schemaVersion, 3);
+  // Bewusst keine feste Versionsnummer: der Queue-Test interessiert sich nur
+  // dafür, dass der Versuchszähler aus M3 persistiert wird — nicht dafür, in
+  // welcher Schemaversion das gerade steht.
+  test('Versuchszähler ist persistiert (Schema ausreichend für M3)', () async {
+    expect(db.schemaVersion, greaterThanOrEqualTo(2));
+    final rows = await db
+        .customSelect("SELECT count(*) AS c FROM pragma_table_info('segments') "
+            "WHERE name = 'transcription_attempts'")
+        .getSingle();
+    expect(rows.read<int>('c'), 1);
   });
 
   test('verarbeitet offene Segmente und schreibt Sätze mit Zeitachse', () async {

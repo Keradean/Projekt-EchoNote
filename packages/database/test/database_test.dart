@@ -15,8 +15,8 @@ void main() {
   setUp(() => db = EchoNoteDatabase.memory());
   tearDown(() => db.close());
 
-  test('schemaVersion == 3 (v3: deutsche Tokenisierung, M5)', () {
-    expect(db.schemaVersion, 3);
+  test('schemaVersion == 4 (v4: Referenz-Integrität, M5.5)', () {
+    expect(db.schemaVersion, 4);
   });
 
   test('Migration v2→v3 baut die Suchindizes neu auf — nicht nur die Tabellen',
