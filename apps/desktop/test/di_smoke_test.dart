@@ -38,7 +38,15 @@ void main() {
     c.read(summaryRepositoryProvider);
 
     // Aufnahme (M2) und Transkription (M3) sind echte Implementierungen
-    expect(c.read(recordingControllerProvider), isA<RecordingController>());
+    // Aufnahmesteuerung hängt seit M8 an einer konkreten Aufnahme: Ohne die ID
+    // schriebe die Engine Dateien, ohne die Segmente zu persistieren.
+    final controller =
+        c.read(recordingControllerProvider(const RecordingId('rec-test')));
+    expect(controller, isA<RecordingController>());
+    expect(controller.recordingId, const RecordingId('rec-test'));
+    expect(controller.audioDir, endsWith('/audio/rec-test'),
+        reason: 'eigener Ordner je Aufnahme — sonst überschreibt die zweite '
+            'Aufnahme part_0001.opus der ersten');
     expect(c.read(transcriptionEngineProvider), isA<TranscriptionEngine>());
     expect(c.read(transcriptionQueueProvider), isNotNull);
 

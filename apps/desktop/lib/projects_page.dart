@@ -10,17 +10,93 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'di.dart';
+import 'recording_page.dart';
 import 'transcript_page.dart';
 
-class ProjectsPage extends ConsumerWidget {
+class ProjectsPage extends ConsumerStatefulWidget {
   const ProjectsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProjectsPage> createState() => _ProjectsPageState();
+}
+
+class _ProjectsPageState extends ConsumerState<ProjectsPage> {
+  @override
+  void initState() {
+    super.initState();
+    // Beim Start nachsehen, ob eine abgestürzte Aufnahme liegengeblieben ist —
+    // und das Ergebnis **sagen**. Eine stille Wiederherstellung wäre kaum
+    // besser als keine: Der Nutzer wüsste nicht, dass sein Material gerettet
+    // wurde, und ob es vollständig ist.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final count =
+          await ref.read(recoverPendingRecordingsProvider.future).catchError(
+                (Object _) => 0,
+              );
+      if (!mounted || count == 0) return;
+      ref.invalidate(projectsProvider);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('$count ${count == 1 ? 'Segment' : 'Segmente'} einer '
+            'abgebrochenen Aufnahme wiederhergestellt.'),
+        duration: const Duration(seconds: 8),
+      ));
+    });
+  }
+
+  Future<void> _createProject() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('new-project'),
+        title: const Text('Neues Projekt'),
+        content: TextField(
+          key: const Key('new-project-name'),
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Name',
+            hintText: 'z. B. Betriebssysteme',
+          ),
+          onSubmitted: (v) => Navigator.of(dialogContext).pop(v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            key: const Key('new-project-create'),
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            child: const Text('Anlegen'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty) return;
+
+    final now = DateTime.now();
+    await ref.read(projectRepositoryProvider).create(Project(
+          id: ProjectId('prj-${now.microsecondsSinceEpoch}'),
+          name: name.trim(),
+          createdAt: now,
+          storagePath: ref.read(configProvider).storageDir,
+        ));
+    ref.invalidate(projectsProvider);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final projects = ref.watch(projectsProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('EchoNote')),
+      floatingActionButton: FloatingActionButton.extended(
+        key: const Key('new-project-button'),
+        onPressed: _createProject,
+        icon: const Icon(Icons.create_new_folder_outlined),
+        label: const Text('Neues Projekt'),
+      ),
       body: projects.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Fehler: $e')),
@@ -28,7 +104,8 @@ class ProjectsPage extends ConsumerWidget {
             ? const Center(
                 child: Padding(
                   padding: EdgeInsets.all(32),
-                  child: Text('Noch keine Projekte vorhanden.'),
+                  child: Text('Noch keine Projekte vorhanden — leg eines an, '
+                      'dann kannst du aufnehmen.'),
                 ),
               )
             : ListView(
@@ -56,7 +133,50 @@ class _ProjectTile extends ConsumerWidget {
         error: (_, __) => 'Aufnahmen nicht lesbar',
         data: (r) => '${r.length} ${r.length == 1 ? 'Aufnahme' : 'Aufnahmen'}',
       )),
-      trailing: PopupMenuButton<String>(
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Aufnehmen ist die Hauptsache des Programms — sie gehört nicht ins
+          // Menü, sondern sichtbar an das Projekt.
+          IconButton(
+            key: Key('record-${project.id.value}'),
+            tooltip: 'Aufnahme starten',
+            icon: const Icon(Icons.mic),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => RecordingPage(project: project),
+            )),
+          ),
+          _ProjectMenu(project: project),
+        ],
+      ),
+      children: [
+        ...recordings.when(
+          loading: () => const [LinearProgressIndicator()],
+          error: (e, _) => [ListTile(title: Text('Fehler: $e'))],
+          data: (list) => [
+            for (final r in list)
+              ListTile(
+                key: Key('recording-${r.id.value}'),
+                leading: const Icon(Icons.graphic_eq),
+                title: Text(r.title),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => TranscriptPage(recordingId: r.id),
+                )),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ProjectMenu extends ConsumerWidget {
+  const _ProjectMenu({required this.project});
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return PopupMenuButton<String>(
         key: Key('project-menu-${project.id.value}'),
         onSelected: (value) => switch (value) {
           'md' => _export(context, ref, markdown: true),
@@ -85,26 +205,7 @@ class _ProjectTile extends ConsumerWidget {
               title: Text('Projekt löschen …'),
             ),
           ),
-        ],
-      ),
-      children: [
-        ...recordings.when(
-          loading: () => const [LinearProgressIndicator()],
-          error: (e, _) => [ListTile(title: Text('Fehler: $e'))],
-          data: (list) => [
-            for (final r in list)
-              ListTile(
-                key: Key('recording-${r.id.value}'),
-                leading: const Icon(Icons.graphic_eq),
-                title: Text(r.title),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => TranscriptPage(recordingId: r.id),
-                )),
-              ),
-          ],
-        ),
-      ],
-    );
+        ]);
   }
 
   Future<void> _export(

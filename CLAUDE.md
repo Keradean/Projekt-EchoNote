@@ -69,6 +69,8 @@ cd apps/desktop && flutter test integration_test/search_jump_test.dart -d linux
 cd apps/desktop && flutter test integration_test/summary_jump_test.dart -d linux
 # M7: exportieren + löschen per Klick an der echten App (schnell, ohne Modelle)
 cd apps/desktop && flutter test integration_test/export_erase_test.dart -d linux
+# M8: aufnehmen per Knopfdruck — inkl. Lauf am ECHTEN Mikrofon (PulseAudio)
+cd apps/desktop && flutter test integration_test/recording_test.dart -d linux
 ```
 
 Golden-Datei des Exports bewusst neu schreiben (sie ist die von Hand gelesene Fassung):
@@ -118,6 +120,12 @@ Schichtung (Abhängigkeiten zeigen **immer nach innen**):
    fertige Segmente sind unveränderliche `part_NNNN.opus`. Rohes PCM hat **keinen
    Container-Zustand** — ein abgeschnittenes Ende bleibt gültiges Audio, ein abgebrochenes
    Ogg/Opus wäre beschädigt. Recovery beim Start finalisiert liegengebliebene Scratches.
+   **Je Aufnahme ein eigener Ordner** (`audioDirFor(recordingId)`, seit M8): Die
+   Segmentnummerierung beginnt je Aufnahme bei 1 — in einem gemeinsamen Ordner
+   überschriebe die zweite Aufnahme `part_0001.opus` der ersten. Deshalb muss die
+   Wiederherstellung beim Start **alle** Aufnahmeordner scannen
+   (`recoverPendingRecordingsProvider`) und jeden unter **seiner eigenen** ID retten;
+   sonst bleibt genau der Absturzfall liegen, für den das Scratch-Modell gebaut wurde.
 4. **Zwei Zeitachsen, nie verwechseln.** `sentence.startMs` ist **global** (Anzeige),
    `audio_ref.offsetMs` ist **segment-relativ** (Wiedergabe). Wer die Gesamtzeit an den
    Player gibt, springt bei Segment 3 um Minuten daneben — nichts stürzt ab, es stimmt nur
@@ -147,12 +155,17 @@ Fremdschlüssel + CASCADE + Index-Trigger) · **M6 Zusammenfassung ✅** (a Grou
 b GBNF + map-reduce, c Real-Lauf: MAP 25,8 % / REDUCE 12,5 % Verwerfungsquote,
 d UI mit Fehlstellen-Banner und Sprung zum Beleg) · **M7 Export/Löschen ✅**
 (Schema v5: Zusammenfassung samt Belegen persistiert; MD/JSON mit Belegen, Marken und
-Disclosure; Lösch-Bestätigung mit Zahlen; `SummaryEngine`-Vertrag nachgezogen).
+Disclosure; Lösch-Bestätigung mit Zahlen; `SummaryEngine`-Vertrag nachgezogen) ·
+**M8 Aufnahme-UI ✅** (Startknopf für die M2-Engine, Ordner je Aufnahme,
+Wiederherstellung über alle Aufnahmeordner, Real-Lauf am echten Mikrofon).
 
-**Offene Restrisiken** (vor v1-Abschluss): ein echter Mikrofon-Lauf über ~20–30 min
-(bisher nur ~12 s real; der Dauerlauf nutzt eine synthetische Quelle) · Aufnahme-UI
-(die Engine ist echt, es fehlt die Bedienung) · Diagnose-Panel (JIT Kap. 14) ·
-Akzeptanz durch reale Eigennutzung über 1–2 Wochen.
+**v1 ist damit feature-komplett.** Was aussteht, ist **Abnahme, keine Programmierung**:
+ein echter Mic-Lauf über 20–30 min (Backlog-Restrisiko) und die Eigennutzung als
+Produkt-Abnahme. Diagnose-Panel (Kap. 14) nur, falls es beim Nutzen vermisst wird.
+
+**Offene Restrisiken** (vor v1-Abschluss): ein echter Mikrofon-Lauf über ~20–30 min —
+real gemessen sind bisher nur Sekunden (M8: 8 s, 3 Segmente); der 2-h-Dauerlauf nutzt
+eine synthetische Quelle. Alles andere ist Nutzung, nicht Code.
 
 **v1 bewusst NICHT:** Verschlüsselung (SQLCipher = erstes v1.1-Ticket), RAG/Chat,
 Karteikarten, Diarization, OCR, Sync, Mobile, Windows.

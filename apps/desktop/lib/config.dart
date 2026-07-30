@@ -7,6 +7,8 @@ library;
 
 import 'dart:io';
 
+import 'package:echonote_domain/echonote_domain.dart';
+
 final class EchoNoteConfig {
   const EchoNoteConfig({
     required this.storageDir,
@@ -47,7 +49,19 @@ final class EchoNoteConfig {
   final String llmModel;
 
   String get databasePath => '$storageDir/echonote.sqlite';
+
+  /// Wurzel aller Aufnahmeordner. Enthält **je Aufnahme einen Unterordner**.
   String get audioDir => '$storageDir/audio';
+
+  /// Ordner **einer** Aufnahme.
+  ///
+  /// Ein gemeinsamer Ordner für alle Aufnahmen wäre Datenverlust mit Ansage:
+  /// Die Segmentnummerierung beginnt je Aufnahme bei 1, die zweite Aufnahme
+  /// überschriebe also `part_0001.opus` der ersten. In M2 fiel das nie auf,
+  /// weil dort immer ein frischer Ordner benutzt wurde — sichtbar wird es erst,
+  /// wenn man zweimal hintereinander aufnimmt.
+  String audioDirFor(RecordingId recording) =>
+      '$audioDir/${recording.value}';
 
   /// Zielordner für Exporte. Bewusst **neben** den Daten und nicht darin: Ein
   /// Export ist ein Artefakt des Nutzers und überlebt das Löschen des Projekts.

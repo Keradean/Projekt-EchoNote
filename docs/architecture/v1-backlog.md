@@ -424,6 +424,58 @@ Fertig-Kriterium (DoD)**.
 > **Offen aus dem Ziel:** Das Diagnose-Panel (JIT Kap. 14) und die Akzeptanz durch reale
 > Eigennutzung über 1–2 Wochen stehen noch aus; letztere ist Nutzung, keine Programmierung.
 
+## M8 — Aufnahme-UI (nachgezogen)
+- **Ziel:** Der Startknopf für die seit M2 fertige Aufnahme-Engine. Kein neues Risiko —
+  Verdrahtung, plus der Weg dorthin (Projekt anlegen).
+- **Abhängigkeiten:** Kap. 08 · M2, M7.
+- **DoD (testbar):**
+  - Aufnahme starten/pausieren/beenden; sichtbarer Aufnahmeindikator (Kap. 08).
+  - Fertige Segmente entstehen als **Datei UND Datensatz** der richtigen Aufnahme.
+  - Real-Path: einmal an echtem Mikrofon aufnehmen, Segmente prüfen.
+> **Zwei Fehler, die erst die Oberfläche sichtbar machte** — beide lagen seit M2 im Code
+> und waren an Unit-Tests nicht zu sehen:
+> - **Die DI verdrahtete die Steuerung ohne `recordingId`.** Die Engine persistiert
+>   Segmente nur, wenn sie eine Aufnahme kennt (`_persist` steigt sonst aus). Die Aufnahme
+>   wäre also **auf der Platte entstanden und in der Datenbank unsichtbar geblieben** —
+>   kein Absturz, kein Fehler, nur nichts zu sehen.
+> - **Alle Aufnahmen teilten sich einen Audio-Ordner.** Die Segmentnummerierung beginnt je
+>   Aufnahme bei 1: Die zweite Aufnahme hätte `part_0001.opus` der ersten **überschrieben**.
+>   In M2 fiel das nie auf, weil dort immer ein frischer Ordner benutzt wurde.
+>   Behoben durch `audioDirFor(recordingId)` — ein Ordner je Aufnahme.
+>
+> **Folge daraus für Invariante 3:** Mit eigenem Ordner je Aufnahme genügt das
+> `recoverPending()` **einer** Steuerung nicht mehr. Nach einem Absturz startet der Nutzer
+> die App neu und legt nie wieder eine Aufnahme mit derselben ID an — niemand schaut je
+> wieder in diesen Ordner. Deshalb scannt `recoverPendingRecordingsProvider` beim Start
+> **alle** Aufnahmeordner und stellt jeden unter **seiner eigenen** Aufnahme-ID wieder her.
+> Die Segmente einer abgestürzten Sitzung der nächsten Aufnahme zuzuschlagen (so verhielt
+> sich der gemeinsame Ordner) hätte eine erfundene Zeitachse ergeben. Das Ergebnis wird
+> dem Nutzer **gesagt**; eine stille Rettung wäre kaum besser als keine.
+>
+> **Mutationsprobe — und ihr eigentlicher Ertrag:** Der erste Anlauf, den Ordner-Fehler
+> nachzuweisen, war **blind**: Der Test sammelte Dateipfade in einer Menge und prüfte, dass
+> die Dateien existieren. Bei geteiltem Ordner existierten sie ja — nur mit dem Inhalt der
+> zweiten Aufnahme. Mit zurückgedrehtem Fix blieb der Test grün. Erst die Prüfung auf
+> **Überschneidung der Pfadmengen zweier Aufnahmen** wird rot. (Der Fix wurde danach
+> wiederhergestellt und der Test ist grün.)
+>
+> **Abnahme (gemessen, real):**
+> - **Echtes Mikrofon** (`integration_test/recording_test.dart`, PulseAudio-Standardgerät →
+>   ffmpeg → Scratch → Opus → Datenbank): **3 Segmente, ~14 KB Opus** in 8 s bei
+>   3-s-Segmenten. ✅
+> - Deterministischer Lauf: Segmente als Datei und Datensatz, jede in ihrem Ordner,
+>   Status `pending` für die Warteschlange, Dauer aus den **geschriebenen** Segmenten
+>   (nicht aus der Stoppuhr der Oberfläche). ✅
+> - Wiederherstellung: liegengebliebenes Scratch wird beim Start gefunden, der **richtigen**
+>   Aufnahme zugeordnet, leeres Scratch erzeugt keine Geisteraufnahme. ✅
+>
+> **Bewusst nicht automatisch:** Der Stopp startet **keine** Transkription. Sie belegt das
+> Whisper-Modell und dauert auf dem FLOOR — das ist eine Entscheidung des Nutzers, keine
+> Nebenwirkung des Stoppknopfs.
+>
+> **Mitgeliefert, weil sonst unerreichbar:** „Neues Projekt" — ohne Projekt gibt es keine
+> Aufnahme, und bis M7 legte kein Weg in der App je eines an.
+
 ---
 
 ## Abhängigkeitsgraph (kurz)

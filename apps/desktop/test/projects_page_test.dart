@@ -1,8 +1,14 @@
 /// M7: Die Bestätigung vor dem Löschen darf nur versprechen, was eingelöst wird.
 library;
 
+import 'dart:io';
+
+import 'package:echonote/config.dart';
 import 'package:echonote/di.dart';
 import 'package:echonote/projects_page.dart';
+import 'package:echonote/recording_page.dart';
+import 'package:echonote_database/echonote_database.dart'
+    show EchoNoteDatabase, DriftProjectRepository;
 import 'package:echonote_domain/echonote_domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -187,5 +193,64 @@ void main() {
         reason: 'ein stiller Teilerfolg wäre bei einer Löschfunktion die '
             'gefährlichste Meldung');
     expect(find.textContaining('part_0007.opus'), findsOneWidget);
+  });
+
+  // =========================================================================
+  // M8: Der Weg zur Aufnahme
+  // =========================================================================
+
+  testWidgets('Mikrofon-Knopf führt zur Aufnahmeseite', (tester) async {
+    await _pump(tester, exporter: _FakeExporter(), eraser: _FakeEraser());
+
+    await tester.tap(find.byKey(const Key('record-p1')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RecordingPage), findsOneWidget);
+    expect(find.byKey(const Key('start-recording')), findsOneWidget);
+    expect(find.textContaining('Mittelalterliche Philosophie'), findsWidgets,
+        reason: 'die Aufnahme gehört sichtbar zu einem Projekt');
+  });
+
+  testWidgets('ohne Projekt kein Aufnehmen — und ein Weg, eines anzulegen',
+      (tester) async {
+    // Echte In-Memory-Datenbank: Das Anlegen soll wirklich schreiben, nicht
+    // nur einen Fake aufrufen.
+    final db = EchoNoteDatabase.memory();
+    addTearDown(db.close);
+    final tmp = Directory.systemTemp.createTempSync('echonote_prj_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+
+    final container = ProviderContainer(overrides: [
+      databaseProvider.overrideWithValue(db),
+      configProvider.overrideWithValue(EchoNoteConfig(
+        storageDir: tmp.path,
+        whisperBinary: '',
+        whisperModel: '',
+        vadModel: '',
+        llamaBinary: '',
+        llmModel: '',
+      )),
+    ]);
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const MaterialApp(home: ProjectsPage()),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Noch keine Projekte'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('new-project-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const Key('new-project-name')), 'Betriebssysteme');
+    await tester.tap(find.byKey(const Key('new-project-create')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Betriebssysteme'), findsOneWidget);
+    final stored = (await DriftProjectRepository(db).all()).valueOrNull!;
+    expect(stored.single.name, 'Betriebssysteme');
+    expect(stored.single.storagePath, tmp.path);
   });
 }

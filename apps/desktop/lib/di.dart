@@ -57,17 +57,107 @@ final summaryRepositoryProvider = Provider<SummaryRepository>(
 // Aufnahme (M2)
 // ---------------------------------------------------------------------------
 
-final recordingControllerProvider = Provider<RecordingController>((ref) {
+/// Aufnahmesteuerung **je Aufnahme**.
+///
+/// Zwei Dinge, die erst mit der Oberfläche zusammenkamen (M8):
+/// - Der eigene Ordner je Aufnahme (siehe `EchoNoteConfig.audioDirFor`).
+/// - Die `recordingId`. Ohne sie schreibt die Engine zwar Dateien, **persistiert
+///   aber keine Segmente** — sie hätte kein Ziel für den Fremdschlüssel. Bis M7
+///   war der Provider ohne ID verdrahtet; die Aufnahme wäre auf der Platte
+///   entstanden und in der Datenbank unsichtbar geblieben.
+///
+/// Bewusst der konkrete Typ statt `RecordingController`: Die Oberfläche braucht
+/// den Segment-Strom für die Live-Anzeige, den der v1-Vertrag nicht führt.
+/// Dieselbe Asymmetrie wie bei `SequentialModelManager`.
+final recordingControllerProvider =
+    Provider.family<AudioRecordingController, RecordingId>((ref, recording) {
   final config = ref.watch(configProvider);
   final c = AudioRecordingController(
-    audioDir: config.audioDir,
+    audioDir: config.audioDirFor(recording),
     source: FfmpegPcmSource(),
     encoder: const FfmpegOpusEncoder(),
     segmentRepository: ref.watch(segmentRepositoryProvider),
+    recordingId: recording,
   );
   ref.onDispose(c.dispose);
   return c;
 });
+
+/// Legt die Aufnahme an, **bevor** ein Byte geschrieben wird.
+///
+/// Reihenfolge mit Absicht: Segmente tragen einen Fremdschlüssel auf die
+/// Aufnahme (M5.5). Existierte die Zeile noch nicht, würde das erste fertige
+/// Segment beim Speichern abgewiesen — die Datei läge da, der Datensatz fehlte.
+final startRecordingProvider =
+    Provider<Future<Result<Recording>> Function(ProjectId)>((ref) {
+  final repo = ref.watch(recordingRepositoryProvider);
+  return (project) async {
+    final now = DateTime.now();
+    final recording = Recording(
+      id: RecordingId('rec-${now.microsecondsSinceEpoch}'),
+      projectId: project,
+      title: 'Aufnahme vom ${_dateLabel(now)}',
+      startedAt: now,
+      status: RecordingStatus.recording,
+    );
+    final saved = await repo.upsert(recording);
+    if (saved case Err(:final error)) return Err(error);
+    return Ok(recording);
+  };
+});
+
+/// Schließt die Aufnahme ab: Dauer und Endzeit festhalten.
+final finishRecordingProvider =
+    Provider<Future<Result<void>> Function(Recording, int)>((ref) {
+  final repo = ref.watch(recordingRepositoryProvider);
+  return (recording, durationMs) => repo.upsert(Recording(
+        id: recording.id,
+        projectId: recording.projectId,
+        title: recording.title,
+        startedAt: recording.startedAt,
+        endedAt: DateTime.now(),
+        durationMs: durationMs,
+        status: RecordingStatus.done,
+      ));
+});
+
+/// Stellt beim Start liegengebliebene Aufnahmen wieder her (Invariante 3).
+///
+/// Seit jede Aufnahme einen eigenen Ordner hat, genügt `recoverPending()` einer
+/// einzelnen Steuerung nicht mehr — es muss **jeder** Ordner angesehen werden.
+/// Sonst bliebe genau der Absturzfall liegen, für den das Scratch-Modell
+/// überhaupt gebaut wurde: Die Segmente lägen als PCM auf der Platte und
+/// tauchten nie wieder auf, weil niemand mehr in diesen Ordner schaut.
+///
+/// Jede Wiederherstellung läuft unter **ihrer eigenen** Aufnahme-ID — die
+/// Segmente einer abgestürzten Sitzung dürfen nicht der nächsten zugeschlagen
+/// werden.
+final recoverPendingRecordingsProvider = FutureProvider<int>((ref) async {
+  final config = ref.watch(configProvider);
+  final root = Directory(config.audioDir);
+  if (!root.existsSync()) return 0;
+
+  var recovered = 0;
+  for (final dir in root.listSync().whereType<Directory>()) {
+    final scratch = Directory('${dir.path}/.scratch');
+    if (!scratch.existsSync()) continue;
+    final leftovers = scratch
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.pcm') && f.lengthSync() > 0);
+    if (leftovers.isEmpty) continue;
+
+    final id = RecordingId(dir.path.split(Platform.pathSeparator).last);
+    final segments = await ref.read(recordingControllerProvider(id)).recoverPending();
+    recovered += segments.length;
+  }
+  return recovered;
+});
+
+String _dateLabel(DateTime d) {
+  String p(int v) => v.toString().padLeft(2, '0');
+  return '${p(d.day)}.${p(d.month)}.${d.year}, ${p(d.hour)}:${p(d.minute)}';
+}
 
 // ---------------------------------------------------------------------------
 // Transkription + Modell-Lifecycle (M3)
