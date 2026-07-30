@@ -1,9 +1,16 @@
-/// EchoNote AI-Engine (Zusammenfassung) — M0-Stub. Echte llama.cpp-Anbindung
-/// (7B, temp 0, erzwungenes Source-Grounding) folgt in M6.
+/// EchoNote AI-Engine (M6): belegte Zusammenfassung mit erzwungenem Grounding.
+///
+/// Siehe `docs/architecture/M6-grounding-konzept.md`.
 library;
+
+export 'src/chunking.dart';
+export 'src/claim_protocol.dart';
+export 'src/grounded_summarizer.dart';
+export 'src/llama_runner.dart';
 
 import 'package:echonote_domain/echonote_domain.dart';
 
+/// Platzhalter aus M0 — bleibt für DI-Fallback/Tests erhalten.
 final class StubSummaryEngine implements SummaryEngine {
   const StubSummaryEngine();
 
@@ -11,7 +18,7 @@ final class StubSummaryEngine implements SummaryEngine {
   Future<Result<Summary>> summarize(SummarizeRequest req) async => Err(
         const AppError(
           code: ErrorCodes.modelNotLoaded,
-          userMessage: 'Zusammenfassung ist in M0 noch nicht verfügbar.',
+          userMessage: 'Zusammenfassung ist noch nicht verfügbar.',
         ),
       );
 }

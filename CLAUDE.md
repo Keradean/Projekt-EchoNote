@@ -23,8 +23,10 @@ Phase 0 (Scope), Phase 1 (Spikes), Phase 2 (v1-Architektur) sind **abgeschlossen
 Phase 3 (Code) läuft entlang `docs/architecture/v1-backlog.md` (M0…M7).
 
 Lesepfad zum Verständnis:
-`00-MVP-SCOPE.md` → `B-technologieentscheidungen.md` → `spikes/PHASE-1-SUMMARY.md`
-→ v1-Kapitel → `v1-backlog.md`. Navigation + Kapitelstatus: `docs/architecture/00-INDEX.md`.
+`00-MVP-SCOPE.md` → `B-technologieentscheidungen.md` (inkl. Entscheidung 9: deutsche
+Tokenisierung) → `spikes/PHASE-1-SUMMARY.md` → v1-Kapitel → `v1-backlog.md`
+(trägt je Modul die **gemessenen** Abnahme-Ergebnisse) → `M6-grounding-konzept.md`.
+Navigation + Kapitelstatus: `docs/architecture/00-INDEX.md`.
 
 ## Drei nicht verhandelbare Prinzipien
 
@@ -56,12 +58,28 @@ cd packages/audio_engine && dart test test/kill_recovery_test.dart   # einzelne 
 cd packages/transcription && dart test -n "Repetition"         # einzelner Test per Name
 cd apps/desktop && flutter test
 ```
-Test-Packages: `common`, `domain`, `database`, `audio_engine`, `transcription` (+ `apps/desktop`).
+Test-Packages: `common`, `domain`, `database`, `audio_engine`, `transcription`,
+`model_manager`, `ai_engine` (+ `apps/desktop`).
 
-Lang laufende Abnahme-Harnesse (kein Teil von `dart test`):
+Integrationstests laufen gegen die **echte Linux-App** und brauchen ein Gerät:
+```bash
+cd apps/desktop && flutter test integration_test/transcript_jump_test.dart -d linux
+cd apps/desktop && flutter test integration_test/search_jump_test.dart -d linux
+```
+
+Harnesse mit echten Modellen/Langläufen (bewusst **nicht** `*_test.dart`, damit sie nicht
+in `dart test` landen):
 ```bash
 # 2-h-Dauerlauf: Schreiblast/fsync/Rollover/RSS (Fake-Quelle + echter ffmpeg-Encoder)
 cd packages/audio_engine && dart run test/endurance_harness.dart <AUSGABEDIR> 120 300
+# Grounding-Tor gegen ECHTE 7B-Ausgabe + adversariale Injektion + Fakten-Sweep
+cd packages/domain && dart run test/real_grounding_harness.dart <SAETZE.txt> <CLAIMS.json>
+```
+
+Die App gegen eine bestehende Datenbank starten (prüft echte Migrationen):
+```bash
+cd apps/desktop && flutter build linux --debug
+ECHONOTE_STORAGE_DIR=<DIR> ./build/linux/x64/debug/bundle/echonote
 ```
 
 ## Architektur — das große Bild
@@ -79,7 +97,7 @@ Schichtung (Abhängigkeiten zeigen **immer nach innen**):
 - **v1 ist sidecar-frei und CPU-only:** die App treibt whisper.cpp/llama.cpp direkt
   (Subprozess/FFI). Kein Python, kein Netz im Betrieb.
 
-### Vier Invarianten, gegen die man nicht bauen darf
+### Sechs Invarianten, gegen die man nicht bauen darf
 1. **Sequenzielles Modell-Laden.** 7B-LLM (~7,9 GB) + Whisper (~2 GB) passen auf dem
    16-GB-FLOOR nicht koresident. Ablauf: Whisper laden → transkribieren → **entladen** →
    LLM laden → zusammenfassen. Nachweis gehört **gemessen** (VmHWM), nicht behauptet.
@@ -91,14 +109,31 @@ Schichtung (Abhängigkeiten zeigen **immer nach innen**):
    fertige Segmente sind unveränderliche `part_NNNN.opus`. Rohes PCM hat **keinen
    Container-Zustand** — ein abgeschnittenes Ende bleibt gültiges Audio, ein abgebrochenes
    Ogg/Opus wäre beschädigt. Recovery beim Start finalisiert liegengebliebene Scratches.
-4. **Nachvollziehbarkeit:** jeder Satz trägt `audio_ref` (Segment + segment-relativer
-   Offset) und `confidence`; Satzzeiten liegen auf der **Gesamtzeitachse**.
+4. **Zwei Zeitachsen, nie verwechseln.** `sentence.startMs` ist **global** (Anzeige),
+   `audio_ref.offsetMs` ist **segment-relativ** (Wiedergabe). Wer die Gesamtzeit an den
+   Player gibt, springt bei Segment 3 um Minuten daneben — nichts stürzt ab, es stimmt nur
+   nicht. Umrechnung ausschließlich über `AudioLocator` (`domain`); **keine zweite
+   Sprung-Logik bauen**, auch nicht für die Suche.
+5. **Ein Schreibpfad für beide Suchindizes.** `sentences_fts` (Wortsuche) und
+   `sentences_trigram` (Substring/Komposita) werden **nur** in `_mirrorToIndexes` /
+   `_removeFromIndexes` gepflegt, in derselben Transaktion wie der Satz. Getrennte Pflege
+   ließe nach einem Absturz einen Index aktuell und den anderen veraltet zurück.
+6. **Grounding: verwerfen statt markieren.** Jede Summary-Aussage muss durch
+   `GroundingGate` (in `domain`); Unbelegtes wird **entfernt**, gezählt und bleibt
+   einsehbar. Ab >30 % Verwerfungsquote gilt die ganze Zusammenfassung als abgelehnt.
+   Der **Reduce-Schritt beim Chunking läuft durch dasselbe Tor** — er erzeugt neue
+   Modellausgabe und wäre sonst die Hintertür.
 
 ### Modulstatus (Details: `docs/architecture/v1-backlog.md`)
 M0 Skelett/DI/CI ✅ · M1 Persistenz (Drift/Plain-SQLite + FTS5) ✅ · M2 Audio-Engine ✅
-(Kill-Test bestanden; 2-h-Dauerlauf war die letzte offene DoD-Zeile) · M3 Transkription
-+ ModelManager (in Arbeit) · M4 Transkript-UI/Audio-Sprung · M5 Suche · M6 Zusammenfassung
-· M7 Export/Löschen/Härtung.
+(Kill-Test + 2-h-Dauerlauf bestanden) · M3 Transkription + ModelManager ✅ (VAD-Wirkung,
+Queue-Wiederaufnahme, gemessene Modell-Sequenz) · M4 Transkript-UI/Audio-Sprung ✅ ·
+M5 Suche ✅ (deutsche Tokenisierung) · **M5.5 Referenz-Integrität ✅** (Schema v4:
+Fremdschlüssel + CASCADE + Index-Trigger) · **M6 Zusammenfassung — in Arbeit**
+(a: Grounding-Tor ✅, b: GBNF/Chunking läuft, c: Real-Lauf, d: UI) · M7 Export/Löschen.
+
+**Offene Restrisiken** (vor v1-Abschluss): ein echter Mikrofon-Lauf über ~20–30 min
+(bisher nur ~12 s real; der Dauerlauf nutzt eine synthetische Quelle).
 
 **v1 bewusst NICHT:** Verschlüsselung (SQLCipher = erstes v1.1-Ticket), RAG/Chat,
 Karteikarten, Diarization, OCR, Sync, Mobile, Windows.
@@ -114,6 +149,10 @@ Karteikarten, Diarization, OCR, Sync, Mobile, Windows.
 Validierte Untergrenzen (aus den Spikes, siehe `spikes/PHASE-1-SUMMARY.md`):
 **Summary-LLM = 7B-Klasse** (3B halluziniert → ungeeignet) · **Transkription =
 `large-v3-turbo`** (`small` verstümmelt Fachbegriffe + erzeugt Wiederholungsschleifen).
+
+Gemessene Speicherlage (VmHWM, CPU-only): Whisper `large-v3-turbo` **1804 MB**,
+Qwen2.5-7B-Q4 **7547 MB** → sequenziell 7,5 GB + ~3 GB OS/App = **10,6 GB** von 16 GB;
+koresident wären es 12,4 GB. Deshalb Invariante 1.
 
 ## Große Artefakte liegen AUSSERHALB des Repos
 
@@ -140,8 +179,40 @@ CMAKE=~/echonote-spike-cache/tools/cmake-*/bin/cmake
 - **`Stream.listen` wartet async-Callbacks nicht ab.** Im Audio-Pfad führte das zu einem
   Crash mitten im Segment-Rollover. Schreibende Operationen serialisieren (Future-Chain-Lock)
   und Backpressure via `subscription.pause(future)` — Regressionstest existiert.
+- **Drift erzeugt aus `references()` KEINE Fremdschlüssel** — das dient nur der typsicheren
+  Join-API. Für echte Constraints ist `customConstraint('NOT NULL REFERENCES … ON DELETE
+  CASCADE')` nötig (ersetzt *alle* Spalten-Constraints, `NOT NULL` also mit angeben).
+  Zusätzlich prüft SQLite Fremdschlüssel nur mit `PRAGMA foreign_keys = ON` pro Verbindung
+  (steht in `beforeOpen`, läuft also **nach** der Migration — genau richtig für Rebuilds).
+- **`ON DELETE CASCADE` erreicht FTS5-Virtualtabellen nicht.** Ohne den
+  `AFTER DELETE`-Trigger auf `sentences` blieben gelöschte Inhalte durchsuchbar.
+- **Waisen top-down aufräumen**, nicht kindzuerst: Verwaisung pflanzt sich von der Wurzel
+  abwärts fort. Räumt man erst die Sätze, gelten sie noch als gültig — ihre Aufnahme
+  existiert ja noch. `purgeOrphans` (public, damit Tests die *echte* Logik prüfen).
+- **whisper.cpp liest kein Opus** (miniaudio, ffmpeg nicht einkompiliert). `WhisperCliRunner`
+  dekodiert Segmente vorher nach 16 kHz mono WAV. Alle Unit-Tests waren grün, die Pipeline
+  wäre trotzdem gebrochen — gefunden erst durch den zusammengesetzten Real-Pfad.
+- **llama.cpp: `-j`/`-jf` (JSON-Schema) ist in dieser Revision defekt** („Failed to
+  initialize samplers" bei *jedem* Schema). `--grammar-file` (GBNF) funktioniert — deshalb
+  wird die Grammatik direkt geschrieben, nicht aus JSON-Schema erzeugt.
+- **`grep` behandelt LLM-Ausgabe als Binärdatei**, weil der Prompt-Echo abgeschnittene
+  Mehrbyte-Zeichen enthält → `grep -a` verwenden, sonst kommt scheinbar nichts zurück.
 - Python ist **3.14 ohne `pip`** — für v1 irrelevant (sidecar-frei), aber kein Weg für
   faster-whisper/CTranslate2.
+
+## Testhaltung
+
+- **Mutationsprobe ist Pflicht bei Sicherheitszusagen.** Ein Test, der nicht fehlschlagen
+  kann, zählt nicht. Etabliertes Vorgehen: Schutzmechanismus versuchsweise entfernen,
+  prüfen, dass genau die zugehörigen Tests rot werden, dann zurücksetzen.
+- **Real-Pfad schlägt Fixtures.** Die teuren Bugs (Opus↔whisper, Nebenläufigkeit im
+  Rollover, Reihenfolge beim Waisen-Aufräumen) fanden sich ausschließlich am echten
+  Zusammenspiel, nie an grünen Unit-Tests.
+- **Fakes nach Bedeutung dispatchen, nicht nach Aufrufposition.** Ein positionsbasierter
+  Fake verschluckt stillschweigend Ausgaben, sobald sich z. B. die Chunk-Zahl ändert — der
+  Test prüft dann etwas anderes als gedacht (`_ScriptedRunner` unterscheidet am Prompt).
+- Schema-Version nicht als Literal festnageln, wo sie nicht das Testziel ist — sonst bricht
+  bei jedem Migrationsschritt ein halbes Dutzend fremder Tests.
 
 ## Konventionen
 

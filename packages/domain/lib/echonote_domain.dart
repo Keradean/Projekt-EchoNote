@@ -11,6 +11,7 @@ import 'package:echonote_common/echonote_common.dart';
 // (Result/Ok/Err, AppError, ErrorCodes, IDs, Logging) ohne Zusatzimport haben.
 export 'package:echonote_common/echonote_common.dart';
 export 'src/audio_locator.dart';
+export 'src/grounding.dart';
 
 // ===========================================================================
 // Enums
