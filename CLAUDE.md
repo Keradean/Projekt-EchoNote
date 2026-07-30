@@ -59,7 +59,7 @@ cd packages/transcription && dart test -n "Repetition"         # einzelner Test 
 cd apps/desktop && flutter test
 ```
 Test-Packages: `common`, `domain`, `database`, `audio_engine`, `transcription`,
-`model_manager`, `ai_engine` (+ `apps/desktop`).
+`model_manager`, `ai_engine`, `export` (+ `apps/desktop`).
 
 Integrationstests laufen gegen die **echte Linux-App** und brauchen ein Gerät:
 ```bash
@@ -67,6 +67,13 @@ cd apps/desktop && flutter test integration_test/transcript_jump_test.dart -d li
 cd apps/desktop && flutter test integration_test/search_jump_test.dart -d linux
 # M6(d): Audio → whisper.cpp → 7B → Klick auf den Beleg → Ton (~5 min, echte Modelle)
 cd apps/desktop && flutter test integration_test/summary_jump_test.dart -d linux
+# M7: exportieren + löschen per Klick an der echten App (schnell, ohne Modelle)
+cd apps/desktop && flutter test integration_test/export_erase_test.dart -d linux
+```
+
+Golden-Datei des Exports bewusst neu schreiben (sie ist die von Hand gelesene Fassung):
+```bash
+cd packages/export && UPDATE_GOLDEN=1 dart test test/render_test.dart
 ```
 
 Harnesse mit echten Modellen/Langläufen (bewusst **nicht** `*_test.dart`, damit sie nicht
@@ -124,7 +131,12 @@ Schichtung (Abhängigkeiten zeigen **immer nach innen**):
    `GroundingGate` (in `domain`); Unbelegtes wird **entfernt**, gezählt und bleibt
    einsehbar. Ab >30 % Verwerfungsquote gilt die ganze Zusammenfassung als abgelehnt.
    Der **Reduce-Schritt beim Chunking läuft durch dasselbe Tor** — er erzeugt neue
-   Modellausgabe und wäre sonst die Hintertür.
+   Modellausgabe und wäre sonst die Hintertür. Persistiert (Schema v5) gilt dasselbe
+   weiter: Verschwindet ein zitierter Satz, **fällt die Aussage mit ihm** (DB-Trigger
+   `summary_claims_ad_source`) — geprüft wurde gegen genau diese Satzmenge, nicht gegen
+   einen Rest davon. Und der **Export trägt die Vorbehalte mit**: Belege, Unsicherheits-
+   marken, verworfene Aussagen, Fehlstellen, Disclosure. Das Dokument wird ohne die App
+   gelesen.
 
 ### Modulstatus (Details: `docs/architecture/v1-backlog.md`)
 M0 Skelett/DI/CI ✅ · M1 Persistenz (Drift/Plain-SQLite + FTS5) ✅ · M2 Audio-Engine ✅
@@ -133,10 +145,14 @@ Queue-Wiederaufnahme, gemessene Modell-Sequenz) · M4 Transkript-UI/Audio-Sprung
 M5 Suche ✅ (deutsche Tokenisierung) · **M5.5 Referenz-Integrität ✅** (Schema v4:
 Fremdschlüssel + CASCADE + Index-Trigger) · **M6 Zusammenfassung ✅** (a Grounding-Tor,
 b GBNF + map-reduce, c Real-Lauf: MAP 25,8 % / REDUCE 12,5 % Verwerfungsquote,
-d UI mit Fehlstellen-Banner und Sprung zum Beleg) · M7 Export/Löschen.
+d UI mit Fehlstellen-Banner und Sprung zum Beleg) · **M7 Export/Löschen ✅**
+(Schema v5: Zusammenfassung samt Belegen persistiert; MD/JSON mit Belegen, Marken und
+Disclosure; Lösch-Bestätigung mit Zahlen; `SummaryEngine`-Vertrag nachgezogen).
 
 **Offene Restrisiken** (vor v1-Abschluss): ein echter Mikrofon-Lauf über ~20–30 min
-(bisher nur ~12 s real; der Dauerlauf nutzt eine synthetische Quelle).
+(bisher nur ~12 s real; der Dauerlauf nutzt eine synthetische Quelle) · Aufnahme-UI
+(die Engine ist echt, es fehlt die Bedienung) · Diagnose-Panel (JIT Kap. 14) ·
+Akzeptanz durch reale Eigennutzung über 1–2 Wochen.
 
 **v1 bewusst NICHT:** Verschlüsselung (SQLCipher = erstes v1.1-Ticket), RAG/Chat,
 Karteikarten, Diarization, OCR, Sync, Mobile, Windows.
@@ -182,6 +198,10 @@ CMAKE=~/echonote-spike-cache/tools/cmake-*/bin/cmake
 - **`Stream.listen` wartet async-Callbacks nicht ab.** Im Audio-Pfad führte das zu einem
   Crash mitten im Segment-Rollover. Schreibende Operationen serialisieren (Future-Chain-Lock)
   und Backpressure via `subscription.pause(future)` — Regressionstest existiert.
+- **Drift-Datenklassen heißen wie die Domain-Entitäten** (`Summary`, `Project`, `Segment`).
+  Wer `echonote_database` und `echonote_domain` zusammen importiert, bekommt
+  `ambiguous_import`. Lösung: aus dem DB-Package **nur die Repositories/Helfer** per `show`
+  holen (so in `apps/desktop/lib/di.dart` und in den DB-Tests).
 - **Drift erzeugt aus `references()` KEINE Fremdschlüssel** — das dient nur der typsicheren
   Join-API. Für echte Constraints ist `customConstraint('NOT NULL REFERENCES … ON DELETE
   CASCADE')` nötig (ersetzt *alle* Spalten-Constraints, `NOT NULL` also mit angeben).

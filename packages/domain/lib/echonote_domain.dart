@@ -7,11 +7,16 @@ library;
 
 import 'package:echonote_common/echonote_common.dart';
 
+// Die Grounding-Typen gehören zum Vertrag der Zusammenfassung (siehe [Summary]),
+// deshalb hier auch importiert und nicht nur re-exportiert.
+import 'src/grounding.dart';
+
 // Voll re-exportieren, damit Konsumenten von `domain` alle Basis-Typen
 // (Result/Ok/Err, AppError, ErrorCodes, IDs, Logging) ohne Zusatzimport haben.
 export 'package:echonote_common/echonote_common.dart';
 export 'src/audio_locator.dart';
 export 'src/grounding.dart';
+export 'src/timecode.dart';
 
 // ===========================================================================
 // Enums
@@ -165,12 +170,20 @@ final class TranscriptSentence {
   final bool editedByUser;
 }
 
+/// Eine fertige Zusammenfassung — **mit ihren Belegen**, nicht als Fließtext.
+///
+/// Flacher Text wäre hier der eigentliche Fehler: Er ließe genau das weg, was
+/// die Zusammenfassung überprüfbar macht. Alles, was die Oberfläche in M6
+/// anzeigt, muss deshalb auch durch den Vertrag tragen und in den Export
+/// gelangen — Belege, geerbte Unsicherheit, verworfene Aussagen, Fehlstellen
+/// und die Offenlegung der Prüftiefe.
 final class Summary {
   const Summary({
     required this.id,
     required this.recordingId,
-    required this.text,
     required this.createdAt,
+    required this.result,
+    this.gaps = const [],
     this.level = 'standard',
     this.model = '',
     this.basedOnTranscriptHash = '',
@@ -178,11 +191,31 @@ final class Summary {
 
   final SummaryId id;
   final RecordingId recordingId;
-  final String text;
   final DateTime createdAt;
+
+  /// Angenommene Aussagen samt Quellsätzen, verworfene Aussagen und die
+  /// Gesamtbewertung — das geprüfte Ergebnis des Grounding-Tors.
+  final GroundingResult result;
+
+  /// Abschnitte der Aufnahme, die nicht verarbeitet werden konnten. Nicht leer
+  /// heißt: Diese Zusammenfassung deckt die Aufnahme **nicht vollständig** ab.
+  final List<UnprocessedSection> gaps;
+
   final String level;
   final String model;
   final String basedOnTranscriptHash;
+
+  bool get isIncomplete => gaps.isNotEmpty;
+
+  /// Muss mit jeder Ausgabe mitgehen — auch beim Export (siehe
+  /// [GroundingDisclosure]).
+  String get disclosure => GroundingDisclosure.text;
+
+  /// Reine Textfassung ohne Belege. **Nur** für Stellen gedacht, die keine
+  /// Struktur tragen können (Volltextsuche über Zusammenfassungen); nie als
+  /// Ersatz für [result], denn sie verliert genau die Nachprüfbarkeit.
+  String get plainText =>
+      result.accepted.map((c) => '- ${c.text}').join('\n');
 }
 
 // ===========================================================================
@@ -273,9 +306,74 @@ abstract interface class ModelManager {
   ModelKind? get active;
 }
 
+/// Schreibt Projektinhalte als Datei in den Projektordner (M7).
+///
+/// Beide Formate liefern den **Pfad der geschriebenen Datei**. Das Artefakt
+/// verlässt das Programm — die Ehrlichkeit muss deshalb **im Dokument** stehen,
+/// nicht nur in der Oberfläche: Belege je Aussage, `[Unklare Passage]`-Marken,
+/// der Disclosure-Hinweis und ein Vermerk, wenn die Zusammenfassung
+/// unvollständig ist.
 abstract interface class Exporter {
   Future<Result<String>> exportMarkdown(ProjectId project);
   Future<Result<String>> exportJson(ProjectId project);
+}
+
+/// Was ein Löschvorgang treffen **würde** — Grundlage der Bestätigungsabfrage.
+final class ErasePreview {
+  const ErasePreview({
+    required this.projectName,
+    required this.recordings,
+    required this.sentences,
+    required this.summaries,
+    required this.audioFiles,
+    required this.audioBytes,
+  });
+
+  final String projectName;
+  final int recordings;
+  final int sentences;
+  final int summaries;
+  final int audioFiles;
+  final int audioBytes;
+}
+
+/// Was tatsächlich entfernt wurde.
+final class EraseReport {
+  const EraseReport({
+    required this.recordings,
+    required this.sentences,
+    required this.summaries,
+    required this.audioFilesDeleted,
+    this.audioFilesFailed = const [],
+  });
+
+  final int recordings;
+  final int sentences;
+  final int summaries;
+  final int audioFilesDeleted;
+
+  /// Audiodateien, die **nicht** entfernt werden konnten (Rechte, Einhängepunkt
+  /// weg). Nicht leer heißt: Auf der Platte liegt noch etwas. Das gehört gesagt,
+  /// nicht verschwiegen — sonst verspräche die Rückmeldung mehr als geschah.
+  final List<String> audioFilesFailed;
+
+  bool get complete => audioFilesFailed.isEmpty;
+}
+
+/// Löscht ein Projekt **im Programm**: Datenbankinhalte samt Suchindizes und
+/// die Audiodateien seiner Aufnahmen.
+///
+/// Die Datenlogik dafür entstand in M5.5 (Fremdschlüssel mit `CASCADE` +
+/// Trigger bis in die FTS-Tabellen); dieser Vertrag gibt ihr eine bestätigbare
+/// Oberfläche und die Dateiseite.
+///
+/// **Bewusst nicht „überall gelöscht":** Exportierte Dateien sind Artefakte des
+/// Nutzers und bleiben liegen — er hat sie absichtlich aus dem Programm
+/// herausgeschrieben, oft an einen anderen Ort. Die Bestätigung muss das sagen,
+/// statt eine Vollständigkeit zu versprechen, die niemand einlösen kann.
+abstract interface class ProjectEraser {
+  Future<Result<ErasePreview>> preview(ProjectId project);
+  Future<Result<EraseReport>> erase(ProjectId project);
 }
 
 abstract interface class ProjectRepository {

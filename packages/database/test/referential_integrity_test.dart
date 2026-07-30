@@ -57,25 +57,50 @@ void main() {
       endMs: 300000,
       finalized: true,
     ));
+    final sentence = TranscriptSentence(
+      id: SentenceId('${s}_0'),
+      recordingId: RecordingId(r),
+      segmentId: SegmentId(s),
+      // Enthält Kompositum UND Umlaut — deckt alle drei Suchmodi ab.
+      text: 'Das Zeitquantum verlangt Präzision.',
+      startMs: 1000,
+      endMs: 4000,
+      confidence: 0.9,
+      audioRef: AudioRef(segmentId: SegmentId(s), offsetMs: 1000),
+    );
+    await transcripts.upsertSentences([sentence]);
+
+    // Die Zusammenfassung hängt seit v5 mit ihren Belegen an den Sätzen —
+    // deshalb nach ihnen angelegt.
     await DriftSummaryRepository(db).upsert(Summary(
       id: SummaryId('sum-$r'),
       recordingId: RecordingId(r),
-      text: 'Zusammenfassung der Sitzung.',
       createdAt: DateTime(2026),
-    ));
-    await transcripts.upsertSentences([
-      TranscriptSentence(
-        id: SentenceId('${s}_0'),
-        recordingId: RecordingId(r),
-        segmentId: SegmentId(s),
-        // Enthält Kompositum UND Umlaut — deckt alle drei Suchmodi ab.
-        text: 'Das Zeitquantum verlangt Präzision.',
-        startMs: 1000,
-        endMs: 4000,
-        confidence: 0.9,
-        audioRef: AudioRef(segmentId: SegmentId(s), offsetMs: 1000),
+      result: GroundingResult(
+        accepted: [
+          GroundedClaim(
+            text: 'Das Zeitquantum verlangt Präzision.',
+            sources: [sentence],
+            isUncertain: false,
+          ),
+        ],
+        rejected: const [
+          RejectedClaim(
+            text: 'Die Klausur ist am 22. Mai.',
+            reason: RejectionReason.unsupportedFact,
+            offendingToken: '22',
+          ),
+        ],
+        summaryRejected: false,
       ),
-    ]);
+      gaps: const [
+        UnprocessedSection(
+          firstSentenceNumber: 40,
+          lastSentenceNumber: 80,
+          reason: 'Ausgabe abgeschnitten',
+        ),
+      ],
+    ));
   }
 
   setUp(() async {
@@ -85,8 +110,10 @@ void main() {
   });
   tearDown(() => db.close());
 
-  test('Schema ist auf v4 (Referenz-Integrität, M5.5)', () {
-    expect(db.schemaVersion, 4);
+  test('Schema trägt mindestens die Referenz-Integrität aus v4', () {
+    // Kein Literal: Die Version wandert bei jedem Migrationsschritt weiter,
+    // geprüft wird die Untergrenze, ab der die Fremdschlüssel existieren.
+    expect(db.schemaVersion, greaterThanOrEqualTo(4));
   });
 
   group('Künftige Waisen: Fremdschlüssel greifen', () {
@@ -138,6 +165,12 @@ void main() {
       expect(await countIn('segments'), 0, reason: 'CASCADE');
       expect(await countIn('sentences'), 0, reason: 'CASCADE');
       expect(await countIn('summaries'), 0, reason: 'CASCADE');
+      // Seit v5 hängen an der Zusammenfassung Aussagen, Belege, Verwerfungen
+      // und Fehlstellen. Auch sie sind Inhalt der Aufnahme und müssen mitgehen.
+      expect(await countIn('summary_claims'), 0, reason: 'CASCADE');
+      expect(await countIn('summary_claim_sources'), 0, reason: 'CASCADE');
+      expect(await countIn('summary_rejections'), 0, reason: 'CASCADE');
+      expect(await countIn('summary_gaps'), 0, reason: 'CASCADE');
       // Der eigentliche Privacy-Punkt: Fremdschlüssel erreichen die virtuellen
       // FTS-Tabellen NICHT — das leisten erst die Trigger.
       expect(await countIn('sentences_fts'), 0, reason: 'Trigger');

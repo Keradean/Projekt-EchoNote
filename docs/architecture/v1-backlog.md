@@ -361,6 +361,68 @@ Fertig-Kriterium (DoD)**.
   - Löschen entfernt DB-Rows **und** Projekt-Ordner; anschließend keine Restreferenzen.
   - **Akzeptanz (Produkt-DoD):** Du nutzt EchoNote selbst regelmäßig für echte Vorlesungen
     und ziehst es dem bisherigen Vorgehen vor.
+> **Leitsatz:** Das exportierte Dokument muss **ohne die App ehrlich sein**. Es verlässt das
+> Programm, wird später gelesen und für bare Münze genommen — ein glattgebügelter Export
+> wäre die bequemste Stelle, an der das Anti-Halluzinations-Versprechen still verloren geht.
+>
+> **Vorarbeit, ohne die der Export nichts zu zeigen hätte (Schema v5):** Bis v4 lag in
+> `summaries.content` nur Fließtext; die Belegkette existierte allein zur Laufzeit. Seit M7
+> wird die Zusammenfassung **relational** gespeichert — `summary_claims`,
+> `summary_claim_sources`, `summary_rejections`, `summary_gaps`.
+> *Bewusst nicht als JSON-Blob:* Als Blob läge die Belegkette außerhalb jeder
+> Fremdschlüsselprüfung, ein gelöschter Satz hinterließe eine Aussage, die auf ein Phantom
+> zeigt — genau die Waisenklasse, die M5.5 beseitigt hat.
+>
+> **Neue Invariante mit Trigger:** Verschwindet ein zitierter Satz, fällt die **Aussage
+> selbst**, nicht nur die Belegzeile. Geprüft wurde gegen genau diese Satzmenge; mit einem
+> Rest davon sähe die Aussage unverändert belegt aus, wäre es aber nicht.
+> *Mutationsprobe:* Trigger entschärft ⇒ genau die zwei zugehörigen Tests rot.
+>
+> **Domain-Vertrag nachgezogen (Punkt 4):** `SummaryEngine` war Stub, weil der damalige
+> `Summary`-Typ nur Fließtext trug — die Oberfläche sprach in M6 deshalb direkt mit dem
+> Summarizer. Jetzt trägt `Summary` das geprüfte Ergebnis (Aussagen mit Quellsätzen,
+> verworfene Aussagen, Fehlstellen, Disclosure); App **und** Export gehen durch den Vertrag.
+> Nebeneffekt: Die Zusammenfassung überlebt den Programmstart — ein 7B-Lauf für ein
+> Ergebnis, das schon in der Datenbank steht, wäre reine Wartezeit.
+>
+> **Abnahme Export (gemessen, real):**
+> - Markdown und JSON entstehen aus **derselben** Sammelstruktur (`ExportBundle`). Zwei
+>   getrennte Pfade wären die Stelle, an der ein Format still etwas verliert. ✅
+> - Im Dokument stehen: Disclosure ganz oben, **Beleg je Aussage mit Zeitmarke UND
+>   Wortlaut** (ein bloßer Anker wäre außerhalb des Programms wertlos), geerbte
+>   Unsicherheit, `[Unklare Passage HH:MM:SS]` im Transkript, verworfene Aussagen **mit
+>   Grund**. ✅
+> - **Unvollständigkeit steht VOR den Aussagen**, nicht als Fußnote — ein Hinweis am Ende
+>   käme zu spät, die Datei wäre vorher als vollständig gelesen. ✅
+> - **Golden-Datei** (`packages/export/test/golden/export_beispiel.md`): von Hand gelesene
+>   Fassung, damit eine Formatänderung auffällt statt sich einzuschleichen. ✅
+> - **JSON verlustfrei:** `bundleFromJson` liest zurück; die Belegkette inkl. `audio_ref`
+>   übersteht den Weg durch die Datei. Der Rückweg existiert, damit „verlustfrei" prüfbar
+>   ist statt behauptet. ✅
+> - **Mutationsprobe:** Disclosure und Unsicherheitsmarke aus dem Renderer entfernt ⇒ genau
+>   die zugehörigen Tests + Golden rot. ✅
+> - **Real an der echten App** (`integration_test/export_erase_test.dart`): Klick im Menü →
+>   echter Exporter → echte Datei-DB → Datei auf der Platte; Inhalt anschließend **gelesen**,
+>   nicht nur assertiert. ✅
+>
+> **Abnahme Löschen (gemessen, real):**
+> - Bestätigung **mit Zahlen** (Aufnahmen, Sätze, Zusammenfassungen, Audiodateien + MB) und
+>   dem Wortlaut „**im Programm** gelöscht" — nicht „überall". ✅
+> - Nach dem Löschen: alle Kindtabellen **und** beide Suchindizes leer, Suche findet nichts,
+>   Audiodatei entfernt, **Exportdatei bleibt**. Gegen die echte Datei-DB geprüft. ✅
+> - **Teilfehler wird gemeldet, nicht verschwiegen:** Bei schreibgeschütztem Ordner meldet
+>   der Bericht die verbliebene Datei namentlich — ein stiller Teilerfolg wäre bei einer
+>   Löschfunktion die gefährlichste Meldung. ✅
+> - Die Datenlogik wurde **nicht nachgebaut**: `LocalProjectEraser` ruft
+>   `ProjectRepository.delete` und überlässt Cascade und Trigger der Datenbank. Ein zweiter
+>   Löschpfad in Dart wäre die Stelle, an der ein neuer Index eines Tages vergessen würde.
+>
+> **Nebenbefund:** Zeitformat und `[Unklare Passage]`-Marke liegen jetzt in `domain`
+> (`src/timecode.dart`). Zwei Fassungen — eine für die App, eine für den Export — wären
+> auseinandergelaufen, ohne dass es jemandem auffällt.
+>
+> **Offen aus dem Ziel:** Das Diagnose-Panel (JIT Kap. 14) und die Akzeptanz durch reale
+> Eigennutzung über 1–2 Wochen stehen noch aus; letztere ist Nutzung, keine Programmierung.
 
 ---
 

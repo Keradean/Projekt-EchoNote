@@ -27,9 +27,21 @@ Bis dahin schützt die Aufnahme-/Transkriptdaten die **Geräte-/Dateisystemversc
 des Nutzers (übliche Full-Disk-Encryption).
 
 ## Sicheres Löschen
-Ein Projekt löschen entfernt **DB-Datensätze + Projekt-Ordner** (Audio/Export). Ab v1.1
-(mit Verschlüsselung) kommt Krypto-Shredding des Projekt-Schlüssels hinzu, sodass
-verschlüsselte Restkopien wertlos werden.
+Ein Projekt löschen entfernt **DB-Datensätze samt beiden Suchindizes** und die
+**Audiodateien seiner Aufnahmen**. Ab v1.1 (mit Verschlüsselung) kommt Krypto-Shredding des
+Projekt-Schlüssels hinzu, sodass verschlüsselte Restkopien wertlos werden.
+
+**Präzisiert in M7** (Code wich begründet vom früheren Wortlaut „Projekt-Ordner" ab):
+- v1 legt Audio in **einem gemeinsamen** Ordner ab, nicht je Projekt. Gelöscht werden
+  deshalb gezielt die Segmentdateien der betroffenen Aufnahmen, kein Verzeichnis. Ein
+  `rm -r` auf einen geteilten Speicherort wäre der gefährlichere Weg.
+- **Exportierte Dateien bleiben liegen.** Sie sind Artefakte des Nutzers, oft längst
+  anderswo. Die Bestätigung verspricht deshalb „**im Programm** gelöscht" — Datenbank,
+  Suchindizes, Audio — und nicht „überall".
+- Reihenfolge: **erst Dateien, dann Datenbank.** Scheitert eine Dateilöschung, bleibt der
+  Datensatz sichtbar und der Vorgang wiederholbar; andersherum bliebe eine **unsichtbare**
+  Audiodatei zurück. Bei einer Datenschutzfunktion ist der sichtbare Rest der bessere
+  Fehlerfall — er wird zudem in der Rückmeldung benannt, statt als Erfolg zu gelten.
 
 ## DSGVO-Grundlagen (v1)
 - **Datensparsamkeit/Lokalität:** Verarbeitung ausschließlich lokal.

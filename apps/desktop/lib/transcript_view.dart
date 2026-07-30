@@ -10,17 +10,11 @@ library;
 import 'package:echonote_domain/echonote_domain.dart';
 import 'package:flutter/material.dart';
 
-String formatTimestamp(int ms) {
-  final d = Duration(milliseconds: ms);
-  final h = d.inHours.toString().padLeft(2, '0');
-  final m = (d.inMinutes % 60).toString().padLeft(2, '0');
-  final s = (d.inSeconds % 60).toString().padLeft(2, '0');
-  return '$h:$m:$s';
-}
-
-/// Kennzeichnung einer unsicheren Passage im geforderten Format (Kap. 11).
-String uncertainMarker(int startMs) =>
-    '[Unklare Passage ${formatTimestamp(startMs)}]';
+// Zeitformat und Unsicherheitsmarke liegen in `domain`: Sie gelten für die
+// Oberfläche UND für den Export, und zwei Fassungen davon würden auseinander
+// laufen. Hier nur weitergereicht, damit die bestehenden Importe gültig bleiben.
+export 'package:echonote_domain/echonote_domain.dart'
+    show formatTimestamp, uncertainMarker;
 
 class TranscriptView extends StatelessWidget {
   const TranscriptView({

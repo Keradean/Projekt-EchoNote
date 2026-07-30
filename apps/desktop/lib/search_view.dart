@@ -8,7 +8,7 @@ library;
 import 'package:echonote_domain/echonote_domain.dart';
 import 'package:flutter/material.dart';
 
-import 'transcript_view.dart' show formatTimestamp;
+
 
 /// Suchfeld mit Treffern; Klick auf einen Treffer springt zur Audiostelle.
 class SearchPanel extends StatelessWidget {

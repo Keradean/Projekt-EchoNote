@@ -10,7 +10,6 @@ library;
 import 'package:echonote/di.dart';
 import 'package:echonote/summary_view.dart';
 import 'package:echonote/transcript_page.dart';
-import 'package:echonote_ai_engine/echonote_ai_engine.dart';
 import 'package:echonote_domain/echonote_domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,7 +32,10 @@ final _sentences = [for (var i = 1; i <= 12; i++) _s(i)];
 
 /// Ein Lauf, bei dem ein Abschnitt unverarbeitet blieb — der Fall, den M6b
 /// erkennt und der bis zum Nutzer durchschlagen muss.
-SummaryRun _runWithGap() => SummaryRun(
+Summary _runWithGap() => Summary(
+      id: const SummaryId('sum1'),
+      recordingId: _recording,
+      createdAt: DateTime(2026, 7, 30),
       result: GroundingResult(
         accepted: [
           GroundedClaim(
@@ -45,35 +47,19 @@ SummaryRun _runWithGap() => SummaryRun(
         rejected: const [],
         summaryRejected: false,
       ),
-      chunkCount: 2,
-      mapClaimsTotal: 1,
-      mapAccepted: 1,
-      mapRejected: 0,
-      reduceClaimsTotal: 0,
-      reduceAccepted: 0,
-      reduceRejected: 0,
-      contributions: const [
-        ChunkContribution(
-          chunkIndex: 0,
-          globalFirstNumber: 1,
-          globalLastNumber: 6,
-          accepted: 1,
-          rejected: 0,
-          resolvedSourceNumbers: [1],
-        ),
-        ChunkContribution(
-          chunkIndex: 1,
-          globalFirstNumber: 7,
-          globalLastNumber: 12,
-          accepted: 0,
-          rejected: 0,
-          resolvedSourceNumbers: [],
-          failureReason: 'Ausgabe abgeschnitten',
+      gaps: const [
+        UnprocessedSection(
+          firstSentenceNumber: 7,
+          lastSentenceNumber: 12,
+          reason: 'Ausgabe abgeschnitten',
         ),
       ],
     );
 
-SummaryRun _completeRun() => SummaryRun(
+Summary _completeRun() => Summary(
+      id: const SummaryId('sum1'),
+      recordingId: _recording,
+      createdAt: DateTime(2026, 7, 30),
       result: GroundingResult(
         accepted: [
           GroundedClaim(
@@ -85,28 +71,11 @@ SummaryRun _completeRun() => SummaryRun(
         rejected: const [],
         summaryRejected: false,
       ),
-      chunkCount: 1,
-      mapClaimsTotal: 1,
-      mapAccepted: 1,
-      mapRejected: 0,
-      reduceClaimsTotal: 0,
-      reduceAccepted: 0,
-      reduceRejected: 0,
-      contributions: const [
-        ChunkContribution(
-          chunkIndex: 0,
-          globalFirstNumber: 1,
-          globalLastNumber: 12,
-          accepted: 1,
-          rejected: 0,
-          resolvedSourceNumbers: [1],
-        ),
-      ],
     );
 
 Future<ProviderContainer> _pumpPage(
   WidgetTester tester,
-  SummaryRun run,
+  Summary run,
 ) async {
   final container = ProviderContainer(overrides: [
     transcriptProvider(_recording).overrideWith((ref) async => (

@@ -6,6 +6,7 @@ library;
 export 'src/chunking.dart';
 export 'src/claim_protocol.dart';
 export 'src/grounded_summarizer.dart';
+export 'src/grounded_summary_engine.dart';
 export 'src/llama_runner.dart';
 
 import 'package:echonote_domain/echonote_domain.dart';

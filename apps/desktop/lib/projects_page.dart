@@ -1,0 +1,215 @@
+/// Projektübersicht mit Export und sicherem Löschen (M7).
+///
+/// Löst zugleich das v1-Provisorium auf, das bisher direkt auf eine feste
+/// Aufnahme-ID sprang: Ein Projekt löschen kann man nicht aus dem Transkript
+/// heraus.
+library;
+
+import 'package:echonote_domain/echonote_domain.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'di.dart';
+import 'transcript_page.dart';
+
+class ProjectsPage extends ConsumerWidget {
+  const ProjectsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final projects = ref.watch(projectsProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('EchoNote')),
+      body: projects.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('Fehler: $e')),
+        data: (list) => list.isEmpty
+            ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Text('Noch keine Projekte vorhanden.'),
+                ),
+              )
+            : ListView(
+                children: [for (final p in list) _ProjectTile(project: p)],
+              ),
+      ),
+    );
+  }
+}
+
+class _ProjectTile extends ConsumerWidget {
+  const _ProjectTile({required this.project});
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final recordings = ref.watch(recordingsProvider(project.id));
+
+    return ExpansionTile(
+      key: Key('project-${project.id.value}'),
+      leading: const Icon(Icons.folder_outlined),
+      title: Text(project.name),
+      subtitle: Text(recordings.when(
+        loading: () => 'lädt …',
+        error: (_, __) => 'Aufnahmen nicht lesbar',
+        data: (r) => '${r.length} ${r.length == 1 ? 'Aufnahme' : 'Aufnahmen'}',
+      )),
+      trailing: PopupMenuButton<String>(
+        key: Key('project-menu-${project.id.value}'),
+        onSelected: (value) => switch (value) {
+          'md' => _export(context, ref, markdown: true),
+          'json' => _export(context, ref, markdown: false),
+          _ => _confirmDelete(context, ref),
+        },
+        itemBuilder: (_) => const [
+          PopupMenuItem(
+            value: 'md',
+            child: ListTile(
+              leading: Icon(Icons.description_outlined),
+              title: Text('Als Markdown exportieren'),
+            ),
+          ),
+          PopupMenuItem(
+            value: 'json',
+            child: ListTile(
+              leading: Icon(Icons.data_object),
+              title: Text('Als JSON exportieren'),
+            ),
+          ),
+          PopupMenuItem(
+            value: 'delete',
+            child: ListTile(
+              leading: Icon(Icons.delete_outline),
+              title: Text('Projekt löschen …'),
+            ),
+          ),
+        ],
+      ),
+      children: [
+        ...recordings.when(
+          loading: () => const [LinearProgressIndicator()],
+          error: (e, _) => [ListTile(title: Text('Fehler: $e'))],
+          data: (list) => [
+            for (final r in list)
+              ListTile(
+                key: Key('recording-${r.id.value}'),
+                leading: const Icon(Icons.graphic_eq),
+                title: Text(r.title),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => TranscriptPage(recordingId: r.id),
+                )),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _export(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool markdown,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final exporter = ref.read(exporterProvider);
+    final result = markdown
+        ? await exporter.exportMarkdown(project.id)
+        : await exporter.exportJson(project.id);
+
+    messenger.showSnackBar(SnackBar(
+      content: Text(result.fold(
+        (path) => 'Exportiert nach $path',
+        (e) => 'Export fehlgeschlagen: ${e.userMessage}',
+      )),
+      duration: const Duration(seconds: 8),
+    ));
+  }
+
+  /// Fragt **mit Zahlen** nach und verspricht nur, was eingelöst wird.
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final eraser = ref.read(projectEraserProvider);
+
+    final previewResult = await eraser.preview(project.id);
+    if (!context.mounted) return;
+    final preview = previewResult.valueOrNull;
+    if (preview == null) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(previewResult.fold(
+          (_) => 'Unbekannter Fehler',
+          (e) => e.userMessage,
+        )),
+      ));
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('delete-confirm'),
+        title: Text('„${preview.projectName}" löschen?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Entfernt wird: ${preview.recordings} '
+                '${preview.recordings == 1 ? 'Aufnahme' : 'Aufnahmen'}, '
+                '${preview.sentences} Transkriptsätze, '
+                '${preview.summaries} '
+                '${preview.summaries == 1 ? 'Zusammenfassung' : 'Zusammenfassungen'} '
+                'und ${preview.audioFiles} Audiodateien '
+                '(${_mb(preview.audioBytes)}).'),
+            const SizedBox(height: 12),
+            // Der Satz ist bewusst so genau: „überall gelöscht" könnte niemand
+            // einlösen — exportierte Dateien liegen längst woanders.
+            const Text(
+              'Damit ist alles davon IM PROGRAMM gelöscht: Datenbank, '
+              'Suchindizes und die Audiodateien. Bereits exportierte Dateien '
+              'bleiben liegen — die gehören dir und weiß EchoNote nicht mehr '
+              'zu finden.',
+            ),
+            const SizedBox(height: 12),
+            const Text('Das lässt sich nicht rückgängig machen.'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            key: const Key('delete-confirm-yes'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Endgültig löschen'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    final report = await eraser.erase(project.id);
+    ref.invalidate(projectsProvider);
+    messenger.showSnackBar(SnackBar(
+      content: Text(report.fold(
+        (r) => r.complete
+            ? 'Gelöscht: ${r.recordings} Aufnahmen, ${r.sentences} Sätze, '
+                '${r.audioFilesDeleted} Audiodateien.'
+            : 'Datenbank gelöscht, aber ${r.audioFilesFailed.length} '
+                'Audiodatei(en) ließen sich nicht entfernen: '
+                '${r.audioFilesFailed.first} …',
+        (e) => 'Löschen fehlgeschlagen: ${e.userMessage}',
+      )),
+      duration: const Duration(seconds: 8),
+    ));
+  }
+
+  String _mb(int bytes) => bytes < 1024 * 1024
+      ? '${(bytes / 1024).round()} KB'
+      : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}

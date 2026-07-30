@@ -15,8 +15,11 @@ void main() {
   setUp(() => db = EchoNoteDatabase.memory());
   tearDown(() => db.close());
 
-  test('schemaVersion == 4 (v4: Referenz-Integrität, M5.5)', () {
-    expect(db.schemaVersion, 4);
+  test('schemaVersion wächst monoton (v4 Referenz-Integrität, v5 Belegtabellen)',
+      () {
+    // Bewusst kein Literal: Die Zahl ist hier nicht das Testziel, sie wandert
+    // bei jedem Migrationsschritt weiter.
+    expect(db.schemaVersion, greaterThanOrEqualTo(5));
   });
 
   test('Migration v2→v3 baut die Suchindizes neu auf — nicht nur die Tabellen',

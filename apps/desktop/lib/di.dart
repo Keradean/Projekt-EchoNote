@@ -9,7 +9,16 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:echonote_ai_engine/echonote_ai_engine.dart';
 import 'package:echonote_audio_engine/echonote_audio_engine.dart';
-import 'package:echonote_database/echonote_database.dart';
+// Nur die Implementierungen — die Entitäten kommen aus `domain`, sonst
+// kollidieren die gleichnamigen Drift-Datenklassen (`Summary`, `Project`, …).
+import 'package:echonote_database/echonote_database.dart'
+    show
+        EchoNoteDatabase,
+        DriftProjectRepository,
+        DriftRecordingRepository,
+        DriftSegmentRepository,
+        DriftSummaryRepository,
+        DriftTranscriptRepository;
 import 'package:echonote_domain/echonote_domain.dart';
 import 'package:echonote_export/echonote_export.dart';
 import 'package:echonote_model_manager/echonote_model_manager.dart';
@@ -121,6 +130,16 @@ final llamaRunnerProvider = Provider<LlamaRunner>((ref) {
 final summarizerProvider = Provider<GroundedSummarizer>(
     (ref) => GroundedSummarizer(runner: ref.watch(llamaRunnerProvider)));
 
+/// Der Domain-Vertrag, jetzt echt (M7): Er erzeugt die Zusammenfassung **und**
+/// speichert sie mit ihren Belegen. Die Oberfläche geht seitdem durch den
+/// Vertrag statt am Vertrag vorbei.
+final summaryEngineProvider = Provider<SummaryEngine>((ref) =>
+    GroundedSummaryEngine(
+      transcripts: ref.watch(transcriptRepositoryProvider),
+      summaries: ref.watch(summaryRepositoryProvider),
+      summarizer: ref.watch(summarizerProvider),
+    ));
+
 /// Der v1-Ablauf: Die Zusammenfassung läuft **unter der Modell-Sperre**.
 ///
 /// Damit ist ausgeschlossen, dass Whisper (≈1,8 GB) und das 7B-Modell (≈7,5 GB)
@@ -128,23 +147,53 @@ final summarizerProvider = Provider<GroundedSummarizer>(
 /// OOM-Fall (Invariante 1, Kap. 09). Die Sperre ist derselbe Mechanismus wie
 /// bei der Transkription, nicht eine zweite Variante davon.
 final runSummaryProvider =
-    Provider<Future<Result<SummaryRun>> Function(List<TranscriptSentence>)>(
-        (ref) {
+    Provider<Future<Result<Summary>> Function(RecordingId)>((ref) {
   final manager = ref.watch(modelManagerProvider) as SequentialModelManager;
-  final summarizer = ref.watch(summarizerProvider);
-  return (sentences) => manager.withModel(
-        ModelKind.llm,
-        () => summarizer.summarize(sentences),
-      );
+  final engine = ref.watch(summaryEngineProvider);
+  return (recordingId) async {
+    final locked = await manager.withModel(
+      ModelKind.llm,
+      () => engine.summarize(SummarizeRequest(recordingId: recordingId)),
+    );
+    // Zwei Ergebnisebenen: Die Sperre kann scheitern (Modell nicht ladbar) und
+    // der Lauf selbst kann scheitern. Beides ist ein Fehler für die Oberfläche.
+    return locked.fold((inner) => inner, Err.new);
+  };
 });
 
+/// Bereits gespeicherte Zusammenfassung — ein zweiter Lauf kostet Minuten.
+final storedSummaryProvider =
+    FutureProvider.family<Summary?, RecordingId>((ref, id) async =>
+        (await ref.watch(summaryRepositoryProvider).byRecording(id))
+            .valueOrNull);
+
 // ---------------------------------------------------------------------------
-// Noch nicht gebaut: Export (M7)
+// Export + sicheres Löschen (M7)
 // ---------------------------------------------------------------------------
 
-/// Platzhalter: Der Flachtext-Vertrag `SummaryEngine` trägt keine Belege und
-/// damit auch keinen Sprung zur Audiostelle. Für M6 wird deshalb
-/// [runSummaryProvider] verwendet; der Vertrag wird in M7 nachgezogen.
-final summaryEngineProvider =
-    Provider<SummaryEngine>((ref) => const StubSummaryEngine());
-final exporterProvider = Provider<Exporter>((ref) => const StubExporter());
+final exporterProvider = Provider<Exporter>((ref) => FileExporter(
+      projects: ref.watch(projectRepositoryProvider),
+      recordings: ref.watch(recordingRepositoryProvider),
+      segments: ref.watch(segmentRepositoryProvider),
+      transcripts: ref.watch(transcriptRepositoryProvider),
+      summaries: ref.watch(summaryRepositoryProvider),
+      outputDir: ref.watch(configProvider).exportDir,
+    ));
+
+final projectEraserProvider = Provider<ProjectEraser>((ref) =>
+    LocalProjectEraser(
+      projects: ref.watch(projectRepositoryProvider),
+      recordings: ref.watch(recordingRepositoryProvider),
+      segments: ref.watch(segmentRepositoryProvider),
+      transcripts: ref.watch(transcriptRepositoryProvider),
+      summaries: ref.watch(summaryRepositoryProvider),
+    ));
+
+final projectsProvider = FutureProvider<List<Project>>((ref) async =>
+    (await ref.watch(projectRepositoryProvider).all())
+        .fold((p) => p, (_) => const []));
+
+final recordingsProvider =
+    FutureProvider.family<List<Recording>, ProjectId>((ref, id) async =>
+        (await ref.watch(recordingRepositoryProvider).byProject(id))
+            .fold((r) => r, (_) => const []));

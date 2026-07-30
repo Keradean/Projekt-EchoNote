@@ -59,6 +59,11 @@ abstract final class ErrorCodes {
   static const recordingRecovered = 'RECORDING_RECOVERED';
   static const notFound = 'NOT_FOUND';
   static const ioError = 'IO_ERROR';
+
+  /// Die Zusammenfassung wurde als Ganzes verworfen, weil zu viele Aussagen
+  /// unbelegt waren (M6). Ein **erwartbares** Ergebnis, kein Programmfehler —
+  /// deshalb ein eigener Code und keine Exception.
+  static const notGrounded = 'NOT_GROUNDED';
 }
 
 // ---------------------------------------------------------------------------

@@ -2794,6 +2794,1448 @@ class SummariesCompanion extends UpdateCompanion<Summary> {
   }
 }
 
+class $SummaryClaimsTable extends SummaryClaims
+    with TableInfo<$SummaryClaimsTable, SummaryClaim> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SummaryClaimsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _summaryIdMeta = const VerificationMeta(
+    'summaryId',
+  );
+  @override
+  late final GeneratedColumn<String> summaryId = GeneratedColumn<String>(
+    'summary_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL REFERENCES summaries(id) ON DELETE CASCADE',
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contentMeta = const VerificationMeta(
+    'content',
+  );
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+    'content',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isUncertainMeta = const VerificationMeta(
+    'isUncertain',
+  );
+  @override
+  late final GeneratedColumn<bool> isUncertain = GeneratedColumn<bool>(
+    'is_uncertain',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_uncertain" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    summaryId,
+    position,
+    content,
+    isUncertain,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'summary_claims';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SummaryClaim> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('summary_id')) {
+      context.handle(
+        _summaryIdMeta,
+        summaryId.isAcceptableOrUnknown(data['summary_id']!, _summaryIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_summaryIdMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('content')) {
+      context.handle(
+        _contentMeta,
+        content.isAcceptableOrUnknown(data['content']!, _contentMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_contentMeta);
+    }
+    if (data.containsKey('is_uncertain')) {
+      context.handle(
+        _isUncertainMeta,
+        isUncertain.isAcceptableOrUnknown(
+          data['is_uncertain']!,
+          _isUncertainMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SummaryClaim map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SummaryClaim(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      summaryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary_id'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      content: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content'],
+      )!,
+      isUncertain: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_uncertain'],
+      )!,
+    );
+  }
+
+  @override
+  $SummaryClaimsTable createAlias(String alias) {
+    return $SummaryClaimsTable(attachedDatabase, alias);
+  }
+}
+
+class SummaryClaim extends DataClass implements Insertable<SummaryClaim> {
+  final String id;
+  final String summaryId;
+  final int position;
+  final String content;
+  final bool isUncertain;
+  const SummaryClaim({
+    required this.id,
+    required this.summaryId,
+    required this.position,
+    required this.content,
+    required this.isUncertain,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['summary_id'] = Variable<String>(summaryId);
+    map['position'] = Variable<int>(position);
+    map['content'] = Variable<String>(content);
+    map['is_uncertain'] = Variable<bool>(isUncertain);
+    return map;
+  }
+
+  SummaryClaimsCompanion toCompanion(bool nullToAbsent) {
+    return SummaryClaimsCompanion(
+      id: Value(id),
+      summaryId: Value(summaryId),
+      position: Value(position),
+      content: Value(content),
+      isUncertain: Value(isUncertain),
+    );
+  }
+
+  factory SummaryClaim.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SummaryClaim(
+      id: serializer.fromJson<String>(json['id']),
+      summaryId: serializer.fromJson<String>(json['summaryId']),
+      position: serializer.fromJson<int>(json['position']),
+      content: serializer.fromJson<String>(json['content']),
+      isUncertain: serializer.fromJson<bool>(json['isUncertain']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'summaryId': serializer.toJson<String>(summaryId),
+      'position': serializer.toJson<int>(position),
+      'content': serializer.toJson<String>(content),
+      'isUncertain': serializer.toJson<bool>(isUncertain),
+    };
+  }
+
+  SummaryClaim copyWith({
+    String? id,
+    String? summaryId,
+    int? position,
+    String? content,
+    bool? isUncertain,
+  }) => SummaryClaim(
+    id: id ?? this.id,
+    summaryId: summaryId ?? this.summaryId,
+    position: position ?? this.position,
+    content: content ?? this.content,
+    isUncertain: isUncertain ?? this.isUncertain,
+  );
+  SummaryClaim copyWithCompanion(SummaryClaimsCompanion data) {
+    return SummaryClaim(
+      id: data.id.present ? data.id.value : this.id,
+      summaryId: data.summaryId.present ? data.summaryId.value : this.summaryId,
+      position: data.position.present ? data.position.value : this.position,
+      content: data.content.present ? data.content.value : this.content,
+      isUncertain: data.isUncertain.present
+          ? data.isUncertain.value
+          : this.isUncertain,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SummaryClaim(')
+          ..write('id: $id, ')
+          ..write('summaryId: $summaryId, ')
+          ..write('position: $position, ')
+          ..write('content: $content, ')
+          ..write('isUncertain: $isUncertain')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, summaryId, position, content, isUncertain);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SummaryClaim &&
+          other.id == this.id &&
+          other.summaryId == this.summaryId &&
+          other.position == this.position &&
+          other.content == this.content &&
+          other.isUncertain == this.isUncertain);
+}
+
+class SummaryClaimsCompanion extends UpdateCompanion<SummaryClaim> {
+  final Value<String> id;
+  final Value<String> summaryId;
+  final Value<int> position;
+  final Value<String> content;
+  final Value<bool> isUncertain;
+  final Value<int> rowid;
+  const SummaryClaimsCompanion({
+    this.id = const Value.absent(),
+    this.summaryId = const Value.absent(),
+    this.position = const Value.absent(),
+    this.content = const Value.absent(),
+    this.isUncertain = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SummaryClaimsCompanion.insert({
+    required String id,
+    required String summaryId,
+    required int position,
+    required String content,
+    this.isUncertain = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       summaryId = Value(summaryId),
+       position = Value(position),
+       content = Value(content);
+  static Insertable<SummaryClaim> custom({
+    Expression<String>? id,
+    Expression<String>? summaryId,
+    Expression<int>? position,
+    Expression<String>? content,
+    Expression<bool>? isUncertain,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (summaryId != null) 'summary_id': summaryId,
+      if (position != null) 'position': position,
+      if (content != null) 'content': content,
+      if (isUncertain != null) 'is_uncertain': isUncertain,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SummaryClaimsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? summaryId,
+    Value<int>? position,
+    Value<String>? content,
+    Value<bool>? isUncertain,
+    Value<int>? rowid,
+  }) {
+    return SummaryClaimsCompanion(
+      id: id ?? this.id,
+      summaryId: summaryId ?? this.summaryId,
+      position: position ?? this.position,
+      content: content ?? this.content,
+      isUncertain: isUncertain ?? this.isUncertain,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (summaryId.present) {
+      map['summary_id'] = Variable<String>(summaryId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (content.present) {
+      map['content'] = Variable<String>(content.value);
+    }
+    if (isUncertain.present) {
+      map['is_uncertain'] = Variable<bool>(isUncertain.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SummaryClaimsCompanion(')
+          ..write('id: $id, ')
+          ..write('summaryId: $summaryId, ')
+          ..write('position: $position, ')
+          ..write('content: $content, ')
+          ..write('isUncertain: $isUncertain, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SummaryClaimSourcesTable extends SummaryClaimSources
+    with TableInfo<$SummaryClaimSourcesTable, SummaryClaimSource> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SummaryClaimSourcesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _claimIdMeta = const VerificationMeta(
+    'claimId',
+  );
+  @override
+  late final GeneratedColumn<String> claimId = GeneratedColumn<String>(
+    'claim_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints:
+        'NOT NULL REFERENCES summary_claims(id) ON DELETE CASCADE',
+  );
+  static const VerificationMeta _sentenceIdMeta = const VerificationMeta(
+    'sentenceId',
+  );
+  @override
+  late final GeneratedColumn<String> sentenceId = GeneratedColumn<String>(
+    'sentence_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL REFERENCES sentences(id) ON DELETE CASCADE',
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [claimId, sentenceId, position];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'summary_claim_sources';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SummaryClaimSource> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('claim_id')) {
+      context.handle(
+        _claimIdMeta,
+        claimId.isAcceptableOrUnknown(data['claim_id']!, _claimIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_claimIdMeta);
+    }
+    if (data.containsKey('sentence_id')) {
+      context.handle(
+        _sentenceIdMeta,
+        sentenceId.isAcceptableOrUnknown(data['sentence_id']!, _sentenceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sentenceIdMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {claimId, sentenceId};
+  @override
+  SummaryClaimSource map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SummaryClaimSource(
+      claimId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}claim_id'],
+      )!,
+      sentenceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sentence_id'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+    );
+  }
+
+  @override
+  $SummaryClaimSourcesTable createAlias(String alias) {
+    return $SummaryClaimSourcesTable(attachedDatabase, alias);
+  }
+}
+
+class SummaryClaimSource extends DataClass
+    implements Insertable<SummaryClaimSource> {
+  final String claimId;
+  final String sentenceId;
+  final int position;
+  const SummaryClaimSource({
+    required this.claimId,
+    required this.sentenceId,
+    required this.position,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['claim_id'] = Variable<String>(claimId);
+    map['sentence_id'] = Variable<String>(sentenceId);
+    map['position'] = Variable<int>(position);
+    return map;
+  }
+
+  SummaryClaimSourcesCompanion toCompanion(bool nullToAbsent) {
+    return SummaryClaimSourcesCompanion(
+      claimId: Value(claimId),
+      sentenceId: Value(sentenceId),
+      position: Value(position),
+    );
+  }
+
+  factory SummaryClaimSource.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SummaryClaimSource(
+      claimId: serializer.fromJson<String>(json['claimId']),
+      sentenceId: serializer.fromJson<String>(json['sentenceId']),
+      position: serializer.fromJson<int>(json['position']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'claimId': serializer.toJson<String>(claimId),
+      'sentenceId': serializer.toJson<String>(sentenceId),
+      'position': serializer.toJson<int>(position),
+    };
+  }
+
+  SummaryClaimSource copyWith({
+    String? claimId,
+    String? sentenceId,
+    int? position,
+  }) => SummaryClaimSource(
+    claimId: claimId ?? this.claimId,
+    sentenceId: sentenceId ?? this.sentenceId,
+    position: position ?? this.position,
+  );
+  SummaryClaimSource copyWithCompanion(SummaryClaimSourcesCompanion data) {
+    return SummaryClaimSource(
+      claimId: data.claimId.present ? data.claimId.value : this.claimId,
+      sentenceId: data.sentenceId.present
+          ? data.sentenceId.value
+          : this.sentenceId,
+      position: data.position.present ? data.position.value : this.position,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SummaryClaimSource(')
+          ..write('claimId: $claimId, ')
+          ..write('sentenceId: $sentenceId, ')
+          ..write('position: $position')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(claimId, sentenceId, position);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SummaryClaimSource &&
+          other.claimId == this.claimId &&
+          other.sentenceId == this.sentenceId &&
+          other.position == this.position);
+}
+
+class SummaryClaimSourcesCompanion extends UpdateCompanion<SummaryClaimSource> {
+  final Value<String> claimId;
+  final Value<String> sentenceId;
+  final Value<int> position;
+  final Value<int> rowid;
+  const SummaryClaimSourcesCompanion({
+    this.claimId = const Value.absent(),
+    this.sentenceId = const Value.absent(),
+    this.position = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SummaryClaimSourcesCompanion.insert({
+    required String claimId,
+    required String sentenceId,
+    required int position,
+    this.rowid = const Value.absent(),
+  }) : claimId = Value(claimId),
+       sentenceId = Value(sentenceId),
+       position = Value(position);
+  static Insertable<SummaryClaimSource> custom({
+    Expression<String>? claimId,
+    Expression<String>? sentenceId,
+    Expression<int>? position,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (claimId != null) 'claim_id': claimId,
+      if (sentenceId != null) 'sentence_id': sentenceId,
+      if (position != null) 'position': position,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SummaryClaimSourcesCompanion copyWith({
+    Value<String>? claimId,
+    Value<String>? sentenceId,
+    Value<int>? position,
+    Value<int>? rowid,
+  }) {
+    return SummaryClaimSourcesCompanion(
+      claimId: claimId ?? this.claimId,
+      sentenceId: sentenceId ?? this.sentenceId,
+      position: position ?? this.position,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (claimId.present) {
+      map['claim_id'] = Variable<String>(claimId.value);
+    }
+    if (sentenceId.present) {
+      map['sentence_id'] = Variable<String>(sentenceId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SummaryClaimSourcesCompanion(')
+          ..write('claimId: $claimId, ')
+          ..write('sentenceId: $sentenceId, ')
+          ..write('position: $position, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SummaryRejectionsTable extends SummaryRejections
+    with TableInfo<$SummaryRejectionsTable, SummaryRejection> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SummaryRejectionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _summaryIdMeta = const VerificationMeta(
+    'summaryId',
+  );
+  @override
+  late final GeneratedColumn<String> summaryId = GeneratedColumn<String>(
+    'summary_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL REFERENCES summaries(id) ON DELETE CASCADE',
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contentMeta = const VerificationMeta(
+    'content',
+  );
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+    'content',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _offendingTokenMeta = const VerificationMeta(
+    'offendingToken',
+  );
+  @override
+  late final GeneratedColumn<String> offendingToken = GeneratedColumn<String>(
+    'offending_token',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    summaryId,
+    position,
+    content,
+    reason,
+    offendingToken,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'summary_rejections';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SummaryRejection> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('summary_id')) {
+      context.handle(
+        _summaryIdMeta,
+        summaryId.isAcceptableOrUnknown(data['summary_id']!, _summaryIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_summaryIdMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('content')) {
+      context.handle(
+        _contentMeta,
+        content.isAcceptableOrUnknown(data['content']!, _contentMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_contentMeta);
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reasonMeta);
+    }
+    if (data.containsKey('offending_token')) {
+      context.handle(
+        _offendingTokenMeta,
+        offendingToken.isAcceptableOrUnknown(
+          data['offending_token']!,
+          _offendingTokenMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SummaryRejection map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SummaryRejection(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      summaryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary_id'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      content: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content'],
+      )!,
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      )!,
+      offendingToken: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}offending_token'],
+      ),
+    );
+  }
+
+  @override
+  $SummaryRejectionsTable createAlias(String alias) {
+    return $SummaryRejectionsTable(attachedDatabase, alias);
+  }
+}
+
+class SummaryRejection extends DataClass
+    implements Insertable<SummaryRejection> {
+  final String id;
+  final String summaryId;
+  final int position;
+  final String content;
+  final String reason;
+  final String? offendingToken;
+  const SummaryRejection({
+    required this.id,
+    required this.summaryId,
+    required this.position,
+    required this.content,
+    required this.reason,
+    this.offendingToken,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['summary_id'] = Variable<String>(summaryId);
+    map['position'] = Variable<int>(position);
+    map['content'] = Variable<String>(content);
+    map['reason'] = Variable<String>(reason);
+    if (!nullToAbsent || offendingToken != null) {
+      map['offending_token'] = Variable<String>(offendingToken);
+    }
+    return map;
+  }
+
+  SummaryRejectionsCompanion toCompanion(bool nullToAbsent) {
+    return SummaryRejectionsCompanion(
+      id: Value(id),
+      summaryId: Value(summaryId),
+      position: Value(position),
+      content: Value(content),
+      reason: Value(reason),
+      offendingToken: offendingToken == null && nullToAbsent
+          ? const Value.absent()
+          : Value(offendingToken),
+    );
+  }
+
+  factory SummaryRejection.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SummaryRejection(
+      id: serializer.fromJson<String>(json['id']),
+      summaryId: serializer.fromJson<String>(json['summaryId']),
+      position: serializer.fromJson<int>(json['position']),
+      content: serializer.fromJson<String>(json['content']),
+      reason: serializer.fromJson<String>(json['reason']),
+      offendingToken: serializer.fromJson<String?>(json['offendingToken']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'summaryId': serializer.toJson<String>(summaryId),
+      'position': serializer.toJson<int>(position),
+      'content': serializer.toJson<String>(content),
+      'reason': serializer.toJson<String>(reason),
+      'offendingToken': serializer.toJson<String?>(offendingToken),
+    };
+  }
+
+  SummaryRejection copyWith({
+    String? id,
+    String? summaryId,
+    int? position,
+    String? content,
+    String? reason,
+    Value<String?> offendingToken = const Value.absent(),
+  }) => SummaryRejection(
+    id: id ?? this.id,
+    summaryId: summaryId ?? this.summaryId,
+    position: position ?? this.position,
+    content: content ?? this.content,
+    reason: reason ?? this.reason,
+    offendingToken: offendingToken.present
+        ? offendingToken.value
+        : this.offendingToken,
+  );
+  SummaryRejection copyWithCompanion(SummaryRejectionsCompanion data) {
+    return SummaryRejection(
+      id: data.id.present ? data.id.value : this.id,
+      summaryId: data.summaryId.present ? data.summaryId.value : this.summaryId,
+      position: data.position.present ? data.position.value : this.position,
+      content: data.content.present ? data.content.value : this.content,
+      reason: data.reason.present ? data.reason.value : this.reason,
+      offendingToken: data.offendingToken.present
+          ? data.offendingToken.value
+          : this.offendingToken,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SummaryRejection(')
+          ..write('id: $id, ')
+          ..write('summaryId: $summaryId, ')
+          ..write('position: $position, ')
+          ..write('content: $content, ')
+          ..write('reason: $reason, ')
+          ..write('offendingToken: $offendingToken')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, summaryId, position, content, reason, offendingToken);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SummaryRejection &&
+          other.id == this.id &&
+          other.summaryId == this.summaryId &&
+          other.position == this.position &&
+          other.content == this.content &&
+          other.reason == this.reason &&
+          other.offendingToken == this.offendingToken);
+}
+
+class SummaryRejectionsCompanion extends UpdateCompanion<SummaryRejection> {
+  final Value<String> id;
+  final Value<String> summaryId;
+  final Value<int> position;
+  final Value<String> content;
+  final Value<String> reason;
+  final Value<String?> offendingToken;
+  final Value<int> rowid;
+  const SummaryRejectionsCompanion({
+    this.id = const Value.absent(),
+    this.summaryId = const Value.absent(),
+    this.position = const Value.absent(),
+    this.content = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.offendingToken = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SummaryRejectionsCompanion.insert({
+    required String id,
+    required String summaryId,
+    required int position,
+    required String content,
+    required String reason,
+    this.offendingToken = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       summaryId = Value(summaryId),
+       position = Value(position),
+       content = Value(content),
+       reason = Value(reason);
+  static Insertable<SummaryRejection> custom({
+    Expression<String>? id,
+    Expression<String>? summaryId,
+    Expression<int>? position,
+    Expression<String>? content,
+    Expression<String>? reason,
+    Expression<String>? offendingToken,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (summaryId != null) 'summary_id': summaryId,
+      if (position != null) 'position': position,
+      if (content != null) 'content': content,
+      if (reason != null) 'reason': reason,
+      if (offendingToken != null) 'offending_token': offendingToken,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SummaryRejectionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? summaryId,
+    Value<int>? position,
+    Value<String>? content,
+    Value<String>? reason,
+    Value<String?>? offendingToken,
+    Value<int>? rowid,
+  }) {
+    return SummaryRejectionsCompanion(
+      id: id ?? this.id,
+      summaryId: summaryId ?? this.summaryId,
+      position: position ?? this.position,
+      content: content ?? this.content,
+      reason: reason ?? this.reason,
+      offendingToken: offendingToken ?? this.offendingToken,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (summaryId.present) {
+      map['summary_id'] = Variable<String>(summaryId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (content.present) {
+      map['content'] = Variable<String>(content.value);
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
+    if (offendingToken.present) {
+      map['offending_token'] = Variable<String>(offendingToken.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SummaryRejectionsCompanion(')
+          ..write('id: $id, ')
+          ..write('summaryId: $summaryId, ')
+          ..write('position: $position, ')
+          ..write('content: $content, ')
+          ..write('reason: $reason, ')
+          ..write('offendingToken: $offendingToken, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SummaryGapsTable extends SummaryGaps
+    with TableInfo<$SummaryGapsTable, SummaryGap> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SummaryGapsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _summaryIdMeta = const VerificationMeta(
+    'summaryId',
+  );
+  @override
+  late final GeneratedColumn<String> summaryId = GeneratedColumn<String>(
+    'summary_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'NOT NULL REFERENCES summaries(id) ON DELETE CASCADE',
+  );
+  static const VerificationMeta _firstSentenceNumberMeta =
+      const VerificationMeta('firstSentenceNumber');
+  @override
+  late final GeneratedColumn<int> firstSentenceNumber = GeneratedColumn<int>(
+    'first_sentence_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastSentenceNumberMeta =
+      const VerificationMeta('lastSentenceNumber');
+  @override
+  late final GeneratedColumn<int> lastSentenceNumber = GeneratedColumn<int>(
+    'last_sentence_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    summaryId,
+    firstSentenceNumber,
+    lastSentenceNumber,
+    reason,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'summary_gaps';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SummaryGap> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('summary_id')) {
+      context.handle(
+        _summaryIdMeta,
+        summaryId.isAcceptableOrUnknown(data['summary_id']!, _summaryIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_summaryIdMeta);
+    }
+    if (data.containsKey('first_sentence_number')) {
+      context.handle(
+        _firstSentenceNumberMeta,
+        firstSentenceNumber.isAcceptableOrUnknown(
+          data['first_sentence_number']!,
+          _firstSentenceNumberMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_firstSentenceNumberMeta);
+    }
+    if (data.containsKey('last_sentence_number')) {
+      context.handle(
+        _lastSentenceNumberMeta,
+        lastSentenceNumber.isAcceptableOrUnknown(
+          data['last_sentence_number']!,
+          _lastSentenceNumberMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_lastSentenceNumberMeta);
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_reasonMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SummaryGap map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SummaryGap(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      summaryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary_id'],
+      )!,
+      firstSentenceNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}first_sentence_number'],
+      )!,
+      lastSentenceNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_sentence_number'],
+      )!,
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      )!,
+    );
+  }
+
+  @override
+  $SummaryGapsTable createAlias(String alias) {
+    return $SummaryGapsTable(attachedDatabase, alias);
+  }
+}
+
+class SummaryGap extends DataClass implements Insertable<SummaryGap> {
+  final String id;
+  final String summaryId;
+  final int firstSentenceNumber;
+  final int lastSentenceNumber;
+  final String reason;
+  const SummaryGap({
+    required this.id,
+    required this.summaryId,
+    required this.firstSentenceNumber,
+    required this.lastSentenceNumber,
+    required this.reason,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['summary_id'] = Variable<String>(summaryId);
+    map['first_sentence_number'] = Variable<int>(firstSentenceNumber);
+    map['last_sentence_number'] = Variable<int>(lastSentenceNumber);
+    map['reason'] = Variable<String>(reason);
+    return map;
+  }
+
+  SummaryGapsCompanion toCompanion(bool nullToAbsent) {
+    return SummaryGapsCompanion(
+      id: Value(id),
+      summaryId: Value(summaryId),
+      firstSentenceNumber: Value(firstSentenceNumber),
+      lastSentenceNumber: Value(lastSentenceNumber),
+      reason: Value(reason),
+    );
+  }
+
+  factory SummaryGap.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SummaryGap(
+      id: serializer.fromJson<String>(json['id']),
+      summaryId: serializer.fromJson<String>(json['summaryId']),
+      firstSentenceNumber: serializer.fromJson<int>(
+        json['firstSentenceNumber'],
+      ),
+      lastSentenceNumber: serializer.fromJson<int>(json['lastSentenceNumber']),
+      reason: serializer.fromJson<String>(json['reason']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'summaryId': serializer.toJson<String>(summaryId),
+      'firstSentenceNumber': serializer.toJson<int>(firstSentenceNumber),
+      'lastSentenceNumber': serializer.toJson<int>(lastSentenceNumber),
+      'reason': serializer.toJson<String>(reason),
+    };
+  }
+
+  SummaryGap copyWith({
+    String? id,
+    String? summaryId,
+    int? firstSentenceNumber,
+    int? lastSentenceNumber,
+    String? reason,
+  }) => SummaryGap(
+    id: id ?? this.id,
+    summaryId: summaryId ?? this.summaryId,
+    firstSentenceNumber: firstSentenceNumber ?? this.firstSentenceNumber,
+    lastSentenceNumber: lastSentenceNumber ?? this.lastSentenceNumber,
+    reason: reason ?? this.reason,
+  );
+  SummaryGap copyWithCompanion(SummaryGapsCompanion data) {
+    return SummaryGap(
+      id: data.id.present ? data.id.value : this.id,
+      summaryId: data.summaryId.present ? data.summaryId.value : this.summaryId,
+      firstSentenceNumber: data.firstSentenceNumber.present
+          ? data.firstSentenceNumber.value
+          : this.firstSentenceNumber,
+      lastSentenceNumber: data.lastSentenceNumber.present
+          ? data.lastSentenceNumber.value
+          : this.lastSentenceNumber,
+      reason: data.reason.present ? data.reason.value : this.reason,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SummaryGap(')
+          ..write('id: $id, ')
+          ..write('summaryId: $summaryId, ')
+          ..write('firstSentenceNumber: $firstSentenceNumber, ')
+          ..write('lastSentenceNumber: $lastSentenceNumber, ')
+          ..write('reason: $reason')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    summaryId,
+    firstSentenceNumber,
+    lastSentenceNumber,
+    reason,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SummaryGap &&
+          other.id == this.id &&
+          other.summaryId == this.summaryId &&
+          other.firstSentenceNumber == this.firstSentenceNumber &&
+          other.lastSentenceNumber == this.lastSentenceNumber &&
+          other.reason == this.reason);
+}
+
+class SummaryGapsCompanion extends UpdateCompanion<SummaryGap> {
+  final Value<String> id;
+  final Value<String> summaryId;
+  final Value<int> firstSentenceNumber;
+  final Value<int> lastSentenceNumber;
+  final Value<String> reason;
+  final Value<int> rowid;
+  const SummaryGapsCompanion({
+    this.id = const Value.absent(),
+    this.summaryId = const Value.absent(),
+    this.firstSentenceNumber = const Value.absent(),
+    this.lastSentenceNumber = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SummaryGapsCompanion.insert({
+    required String id,
+    required String summaryId,
+    required int firstSentenceNumber,
+    required int lastSentenceNumber,
+    required String reason,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       summaryId = Value(summaryId),
+       firstSentenceNumber = Value(firstSentenceNumber),
+       lastSentenceNumber = Value(lastSentenceNumber),
+       reason = Value(reason);
+  static Insertable<SummaryGap> custom({
+    Expression<String>? id,
+    Expression<String>? summaryId,
+    Expression<int>? firstSentenceNumber,
+    Expression<int>? lastSentenceNumber,
+    Expression<String>? reason,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (summaryId != null) 'summary_id': summaryId,
+      if (firstSentenceNumber != null)
+        'first_sentence_number': firstSentenceNumber,
+      if (lastSentenceNumber != null)
+        'last_sentence_number': lastSentenceNumber,
+      if (reason != null) 'reason': reason,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SummaryGapsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? summaryId,
+    Value<int>? firstSentenceNumber,
+    Value<int>? lastSentenceNumber,
+    Value<String>? reason,
+    Value<int>? rowid,
+  }) {
+    return SummaryGapsCompanion(
+      id: id ?? this.id,
+      summaryId: summaryId ?? this.summaryId,
+      firstSentenceNumber: firstSentenceNumber ?? this.firstSentenceNumber,
+      lastSentenceNumber: lastSentenceNumber ?? this.lastSentenceNumber,
+      reason: reason ?? this.reason,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (summaryId.present) {
+      map['summary_id'] = Variable<String>(summaryId.value);
+    }
+    if (firstSentenceNumber.present) {
+      map['first_sentence_number'] = Variable<int>(firstSentenceNumber.value);
+    }
+    if (lastSentenceNumber.present) {
+      map['last_sentence_number'] = Variable<int>(lastSentenceNumber.value);
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SummaryGapsCompanion(')
+          ..write('id: $id, ')
+          ..write('summaryId: $summaryId, ')
+          ..write('firstSentenceNumber: $firstSentenceNumber, ')
+          ..write('lastSentenceNumber: $lastSentenceNumber, ')
+          ..write('reason: $reason, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$EchoNoteDatabase extends GeneratedDatabase {
   _$EchoNoteDatabase(QueryExecutor e) : super(e);
   $EchoNoteDatabaseManager get managers => $EchoNoteDatabaseManager(this);
@@ -2802,6 +4244,12 @@ abstract class _$EchoNoteDatabase extends GeneratedDatabase {
   late final $SegmentsTable segments = $SegmentsTable(this);
   late final $SentencesTable sentences = $SentencesTable(this);
   late final $SummariesTable summaries = $SummariesTable(this);
+  late final $SummaryClaimsTable summaryClaims = $SummaryClaimsTable(this);
+  late final $SummaryClaimSourcesTable summaryClaimSources =
+      $SummaryClaimSourcesTable(this);
+  late final $SummaryRejectionsTable summaryRejections =
+      $SummaryRejectionsTable(this);
+  late final $SummaryGapsTable summaryGaps = $SummaryGapsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2812,6 +4260,10 @@ abstract class _$EchoNoteDatabase extends GeneratedDatabase {
     segments,
     sentences,
     summaries,
+    summaryClaims,
+    summaryClaimSources,
+    summaryRejections,
+    summaryGaps,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -2849,6 +4301,41 @@ abstract class _$EchoNoteDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('summaries', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'summaries',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('summary_claims', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'summary_claims',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('summary_claim_sources', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'sentences',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('summary_claim_sources', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'summaries',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('summary_rejections', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'summaries',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('summary_gaps', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -4448,6 +5935,33 @@ final class $$SentencesTableReferences
       manager.$state.copyWith(prefetchedData: [item]),
     );
   }
+
+  static MultiTypedResultKey<
+    $SummaryClaimSourcesTable,
+    List<SummaryClaimSource>
+  >
+  _summaryClaimSourcesRefsTable(_$EchoNoteDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.summaryClaimSources,
+        aliasName: $_aliasNameGenerator(
+          db.sentences.id,
+          db.summaryClaimSources.sentenceId,
+        ),
+      );
+
+  $$SummaryClaimSourcesTableProcessedTableManager get summaryClaimSourcesRefs {
+    final manager = $$SummaryClaimSourcesTableTableManager(
+      $_db,
+      $_db.summaryClaimSources,
+    ).filter((f) => f.sentenceId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _summaryClaimSourcesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$SentencesTableFilterComposer
@@ -4553,6 +6067,31 @@ class $$SentencesTableFilterComposer
           ),
     );
     return composer;
+  }
+
+  Expression<bool> summaryClaimSourcesRefs(
+    Expression<bool> Function($$SummaryClaimSourcesTableFilterComposer f) f,
+  ) {
+    final $$SummaryClaimSourcesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.summaryClaimSources,
+      getReferencedColumn: (t) => t.sentenceId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummaryClaimSourcesTableFilterComposer(
+            $db: $db,
+            $table: $db.summaryClaimSources,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 }
 
@@ -4756,6 +6295,32 @@ class $$SentencesTableAnnotationComposer
     );
     return composer;
   }
+
+  Expression<T> summaryClaimSourcesRefs<T extends Object>(
+    Expression<T> Function($$SummaryClaimSourcesTableAnnotationComposer a) f,
+  ) {
+    final $$SummaryClaimSourcesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.summaryClaimSources,
+          getReferencedColumn: (t) => t.sentenceId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$SummaryClaimSourcesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.summaryClaimSources,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$SentencesTableTableManager
@@ -4771,7 +6336,11 @@ class $$SentencesTableTableManager
           $$SentencesTableUpdateCompanionBuilder,
           (Sentence, $$SentencesTableReferences),
           Sentence,
-          PrefetchHooks Function({bool recordingId, bool segmentId})
+          PrefetchHooks Function({
+            bool recordingId,
+            bool segmentId,
+            bool summaryClaimSourcesRefs,
+          })
         > {
   $$SentencesTableTableManager(_$EchoNoteDatabase db, $SentencesTable table)
     : super(
@@ -4852,60 +6421,89 @@ class $$SentencesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({recordingId = false, segmentId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (recordingId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.recordingId,
-                                referencedTable: $$SentencesTableReferences
-                                    ._recordingIdTable(db),
-                                referencedColumn: $$SentencesTableReferences
-                                    ._recordingIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
-                    if (segmentId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.segmentId,
-                                referencedTable: $$SentencesTableReferences
-                                    ._segmentIdTable(db),
-                                referencedColumn: $$SentencesTableReferences
-                                    ._segmentIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
+          prefetchHooksCallback:
+              ({
+                recordingId = false,
+                segmentId = false,
+                summaryClaimSourcesRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (summaryClaimSourcesRefs) db.summaryClaimSources,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (recordingId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.recordingId,
+                                    referencedTable: $$SentencesTableReferences
+                                        ._recordingIdTable(db),
+                                    referencedColumn: $$SentencesTableReferences
+                                        ._recordingIdTable(db)
+                                        .id,
+                                  )
+                                  as T;
+                        }
+                        if (segmentId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.segmentId,
+                                    referencedTable: $$SentencesTableReferences
+                                        ._segmentIdTable(db),
+                                    referencedColumn: $$SentencesTableReferences
+                                        ._segmentIdTable(db)
+                                        .id,
+                                  )
+                                  as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (summaryClaimSourcesRefs)
+                        await $_getPrefetchedData<
+                          Sentence,
+                          $SentencesTable,
+                          SummaryClaimSource
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SentencesTableReferences
+                              ._summaryClaimSourcesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SentencesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).summaryClaimSourcesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.sentenceId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -4922,7 +6520,11 @@ typedef $$SentencesTableProcessedTableManager =
       $$SentencesTableUpdateCompanionBuilder,
       (Sentence, $$SentencesTableReferences),
       Sentence,
-      PrefetchHooks Function({bool recordingId, bool segmentId})
+      PrefetchHooks Function({
+        bool recordingId,
+        bool segmentId,
+        bool summaryClaimSourcesRefs,
+      })
     >;
 typedef $$SummariesTableCreateCompanionBuilder =
     SummariesCompanion Function({
@@ -4967,6 +6569,70 @@ final class $$SummariesTableReferences
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$SummaryClaimsTable, List<SummaryClaim>>
+  _summaryClaimsRefsTable(_$EchoNoteDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.summaryClaims,
+        aliasName: $_aliasNameGenerator(
+          db.summaries.id,
+          db.summaryClaims.summaryId,
+        ),
+      );
+
+  $$SummaryClaimsTableProcessedTableManager get summaryClaimsRefs {
+    final manager = $$SummaryClaimsTableTableManager(
+      $_db,
+      $_db.summaryClaims,
+    ).filter((f) => f.summaryId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_summaryClaimsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$SummaryRejectionsTable, List<SummaryRejection>>
+  _summaryRejectionsRefsTable(_$EchoNoteDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.summaryRejections,
+        aliasName: $_aliasNameGenerator(
+          db.summaries.id,
+          db.summaryRejections.summaryId,
+        ),
+      );
+
+  $$SummaryRejectionsTableProcessedTableManager get summaryRejectionsRefs {
+    final manager = $$SummaryRejectionsTableTableManager(
+      $_db,
+      $_db.summaryRejections,
+    ).filter((f) => f.summaryId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _summaryRejectionsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$SummaryGapsTable, List<SummaryGap>>
+  _summaryGapsRefsTable(_$EchoNoteDatabase db) => MultiTypedResultKey.fromTable(
+    db.summaryGaps,
+    aliasName: $_aliasNameGenerator(db.summaries.id, db.summaryGaps.summaryId),
+  );
+
+  $$SummaryGapsTableProcessedTableManager get summaryGapsRefs {
+    final manager = $$SummaryGapsTableTableManager(
+      $_db,
+      $_db.summaryGaps,
+    ).filter((f) => f.summaryId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_summaryGapsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
     );
   }
 }
@@ -5031,6 +6697,81 @@ class $$SummariesTableFilterComposer
           ),
     );
     return composer;
+  }
+
+  Expression<bool> summaryClaimsRefs(
+    Expression<bool> Function($$SummaryClaimsTableFilterComposer f) f,
+  ) {
+    final $$SummaryClaimsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.summaryClaims,
+      getReferencedColumn: (t) => t.summaryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummaryClaimsTableFilterComposer(
+            $db: $db,
+            $table: $db.summaryClaims,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> summaryRejectionsRefs(
+    Expression<bool> Function($$SummaryRejectionsTableFilterComposer f) f,
+  ) {
+    final $$SummaryRejectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.summaryRejections,
+      getReferencedColumn: (t) => t.summaryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummaryRejectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.summaryRejections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> summaryGapsRefs(
+    Expression<bool> Function($$SummaryGapsTableFilterComposer f) f,
+  ) {
+    final $$SummaryGapsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.summaryGaps,
+      getReferencedColumn: (t) => t.summaryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummaryGapsTableFilterComposer(
+            $db: $db,
+            $table: $db.summaryGaps,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 }
 
@@ -5148,6 +6889,82 @@ class $$SummariesTableAnnotationComposer
     );
     return composer;
   }
+
+  Expression<T> summaryClaimsRefs<T extends Object>(
+    Expression<T> Function($$SummaryClaimsTableAnnotationComposer a) f,
+  ) {
+    final $$SummaryClaimsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.summaryClaims,
+      getReferencedColumn: (t) => t.summaryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummaryClaimsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.summaryClaims,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> summaryRejectionsRefs<T extends Object>(
+    Expression<T> Function($$SummaryRejectionsTableAnnotationComposer a) f,
+  ) {
+    final $$SummaryRejectionsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.summaryRejections,
+          getReferencedColumn: (t) => t.summaryId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$SummaryRejectionsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.summaryRejections,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<T> summaryGapsRefs<T extends Object>(
+    Expression<T> Function($$SummaryGapsTableAnnotationComposer a) f,
+  ) {
+    final $$SummaryGapsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.summaryGaps,
+      getReferencedColumn: (t) => t.summaryId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummaryGapsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.summaryGaps,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$SummariesTableTableManager
@@ -5163,7 +6980,12 @@ class $$SummariesTableTableManager
           $$SummariesTableUpdateCompanionBuilder,
           (Summary, $$SummariesTableReferences),
           Summary,
-          PrefetchHooks Function({bool recordingId})
+          PrefetchHooks Function({
+            bool recordingId,
+            bool summaryClaimsRefs,
+            bool summaryRejectionsRefs,
+            bool summaryGapsRefs,
+          })
         > {
   $$SummariesTableTableManager(_$EchoNoteDatabase db, $SummariesTable table)
     : super(
@@ -5224,7 +7046,898 @@ class $$SummariesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({recordingId = false}) {
+          prefetchHooksCallback:
+              ({
+                recordingId = false,
+                summaryClaimsRefs = false,
+                summaryRejectionsRefs = false,
+                summaryGapsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (summaryClaimsRefs) db.summaryClaims,
+                    if (summaryRejectionsRefs) db.summaryRejections,
+                    if (summaryGapsRefs) db.summaryGaps,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (recordingId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.recordingId,
+                                    referencedTable: $$SummariesTableReferences
+                                        ._recordingIdTable(db),
+                                    referencedColumn: $$SummariesTableReferences
+                                        ._recordingIdTable(db)
+                                        .id,
+                                  )
+                                  as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (summaryClaimsRefs)
+                        await $_getPrefetchedData<
+                          Summary,
+                          $SummariesTable,
+                          SummaryClaim
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SummariesTableReferences
+                              ._summaryClaimsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SummariesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).summaryClaimsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.summaryId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (summaryRejectionsRefs)
+                        await $_getPrefetchedData<
+                          Summary,
+                          $SummariesTable,
+                          SummaryRejection
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SummariesTableReferences
+                              ._summaryRejectionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SummariesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).summaryRejectionsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.summaryId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (summaryGapsRefs)
+                        await $_getPrefetchedData<
+                          Summary,
+                          $SummariesTable,
+                          SummaryGap
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SummariesTableReferences
+                              ._summaryGapsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SummariesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).summaryGapsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.summaryId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$SummariesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$EchoNoteDatabase,
+      $SummariesTable,
+      Summary,
+      $$SummariesTableFilterComposer,
+      $$SummariesTableOrderingComposer,
+      $$SummariesTableAnnotationComposer,
+      $$SummariesTableCreateCompanionBuilder,
+      $$SummariesTableUpdateCompanionBuilder,
+      (Summary, $$SummariesTableReferences),
+      Summary,
+      PrefetchHooks Function({
+        bool recordingId,
+        bool summaryClaimsRefs,
+        bool summaryRejectionsRefs,
+        bool summaryGapsRefs,
+      })
+    >;
+typedef $$SummaryClaimsTableCreateCompanionBuilder =
+    SummaryClaimsCompanion Function({
+      required String id,
+      required String summaryId,
+      required int position,
+      required String content,
+      Value<bool> isUncertain,
+      Value<int> rowid,
+    });
+typedef $$SummaryClaimsTableUpdateCompanionBuilder =
+    SummaryClaimsCompanion Function({
+      Value<String> id,
+      Value<String> summaryId,
+      Value<int> position,
+      Value<String> content,
+      Value<bool> isUncertain,
+      Value<int> rowid,
+    });
+
+final class $$SummaryClaimsTableReferences
+    extends
+        BaseReferences<_$EchoNoteDatabase, $SummaryClaimsTable, SummaryClaim> {
+  $$SummaryClaimsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $SummariesTable _summaryIdTable(_$EchoNoteDatabase db) =>
+      db.summaries.createAlias(
+        $_aliasNameGenerator(db.summaryClaims.summaryId, db.summaries.id),
+      );
+
+  $$SummariesTableProcessedTableManager get summaryId {
+    final $_column = $_itemColumn<String>('summary_id')!;
+
+    final manager = $$SummariesTableTableManager(
+      $_db,
+      $_db.summaries,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_summaryIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $SummaryClaimSourcesTable,
+    List<SummaryClaimSource>
+  >
+  _summaryClaimSourcesRefsTable(_$EchoNoteDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.summaryClaimSources,
+        aliasName: $_aliasNameGenerator(
+          db.summaryClaims.id,
+          db.summaryClaimSources.claimId,
+        ),
+      );
+
+  $$SummaryClaimSourcesTableProcessedTableManager get summaryClaimSourcesRefs {
+    final manager = $$SummaryClaimSourcesTableTableManager(
+      $_db,
+      $_db.summaryClaimSources,
+    ).filter((f) => f.claimId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _summaryClaimSourcesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$SummaryClaimsTableFilterComposer
+    extends Composer<_$EchoNoteDatabase, $SummaryClaimsTable> {
+  $$SummaryClaimsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isUncertain => $composableBuilder(
+    column: $table.isUncertain,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SummariesTableFilterComposer get summaryId {
+    final $$SummariesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.summaryId,
+      referencedTable: $db.summaries,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummariesTableFilterComposer(
+            $db: $db,
+            $table: $db.summaries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> summaryClaimSourcesRefs(
+    Expression<bool> Function($$SummaryClaimSourcesTableFilterComposer f) f,
+  ) {
+    final $$SummaryClaimSourcesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.summaryClaimSources,
+      getReferencedColumn: (t) => t.claimId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummaryClaimSourcesTableFilterComposer(
+            $db: $db,
+            $table: $db.summaryClaimSources,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$SummaryClaimsTableOrderingComposer
+    extends Composer<_$EchoNoteDatabase, $SummaryClaimsTable> {
+  $$SummaryClaimsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isUncertain => $composableBuilder(
+    column: $table.isUncertain,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SummariesTableOrderingComposer get summaryId {
+    final $$SummariesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.summaryId,
+      referencedTable: $db.summaries,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummariesTableOrderingComposer(
+            $db: $db,
+            $table: $db.summaries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SummaryClaimsTableAnnotationComposer
+    extends Composer<_$EchoNoteDatabase, $SummaryClaimsTable> {
+  $$SummaryClaimsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<bool> get isUncertain => $composableBuilder(
+    column: $table.isUncertain,
+    builder: (column) => column,
+  );
+
+  $$SummariesTableAnnotationComposer get summaryId {
+    final $$SummariesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.summaryId,
+      referencedTable: $db.summaries,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummariesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.summaries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> summaryClaimSourcesRefs<T extends Object>(
+    Expression<T> Function($$SummaryClaimSourcesTableAnnotationComposer a) f,
+  ) {
+    final $$SummaryClaimSourcesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.summaryClaimSources,
+          getReferencedColumn: (t) => t.claimId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$SummaryClaimSourcesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.summaryClaimSources,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$SummaryClaimsTableTableManager
+    extends
+        RootTableManager<
+          _$EchoNoteDatabase,
+          $SummaryClaimsTable,
+          SummaryClaim,
+          $$SummaryClaimsTableFilterComposer,
+          $$SummaryClaimsTableOrderingComposer,
+          $$SummaryClaimsTableAnnotationComposer,
+          $$SummaryClaimsTableCreateCompanionBuilder,
+          $$SummaryClaimsTableUpdateCompanionBuilder,
+          (SummaryClaim, $$SummaryClaimsTableReferences),
+          SummaryClaim,
+          PrefetchHooks Function({bool summaryId, bool summaryClaimSourcesRefs})
+        > {
+  $$SummaryClaimsTableTableManager(
+    _$EchoNoteDatabase db,
+    $SummaryClaimsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SummaryClaimsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SummaryClaimsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SummaryClaimsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> summaryId = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<String> content = const Value.absent(),
+                Value<bool> isUncertain = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SummaryClaimsCompanion(
+                id: id,
+                summaryId: summaryId,
+                position: position,
+                content: content,
+                isUncertain: isUncertain,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String summaryId,
+                required int position,
+                required String content,
+                Value<bool> isUncertain = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SummaryClaimsCompanion.insert(
+                id: id,
+                summaryId: summaryId,
+                position: position,
+                content: content,
+                isUncertain: isUncertain,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$SummaryClaimsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({summaryId = false, summaryClaimSourcesRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (summaryClaimSourcesRefs) db.summaryClaimSources,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (summaryId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.summaryId,
+                                    referencedTable:
+                                        $$SummaryClaimsTableReferences
+                                            ._summaryIdTable(db),
+                                    referencedColumn:
+                                        $$SummaryClaimsTableReferences
+                                            ._summaryIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (summaryClaimSourcesRefs)
+                        await $_getPrefetchedData<
+                          SummaryClaim,
+                          $SummaryClaimsTable,
+                          SummaryClaimSource
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SummaryClaimsTableReferences
+                              ._summaryClaimSourcesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SummaryClaimsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).summaryClaimSourcesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.claimId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$SummaryClaimsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$EchoNoteDatabase,
+      $SummaryClaimsTable,
+      SummaryClaim,
+      $$SummaryClaimsTableFilterComposer,
+      $$SummaryClaimsTableOrderingComposer,
+      $$SummaryClaimsTableAnnotationComposer,
+      $$SummaryClaimsTableCreateCompanionBuilder,
+      $$SummaryClaimsTableUpdateCompanionBuilder,
+      (SummaryClaim, $$SummaryClaimsTableReferences),
+      SummaryClaim,
+      PrefetchHooks Function({bool summaryId, bool summaryClaimSourcesRefs})
+    >;
+typedef $$SummaryClaimSourcesTableCreateCompanionBuilder =
+    SummaryClaimSourcesCompanion Function({
+      required String claimId,
+      required String sentenceId,
+      required int position,
+      Value<int> rowid,
+    });
+typedef $$SummaryClaimSourcesTableUpdateCompanionBuilder =
+    SummaryClaimSourcesCompanion Function({
+      Value<String> claimId,
+      Value<String> sentenceId,
+      Value<int> position,
+      Value<int> rowid,
+    });
+
+final class $$SummaryClaimSourcesTableReferences
+    extends
+        BaseReferences<
+          _$EchoNoteDatabase,
+          $SummaryClaimSourcesTable,
+          SummaryClaimSource
+        > {
+  $$SummaryClaimSourcesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $SummaryClaimsTable _claimIdTable(_$EchoNoteDatabase db) =>
+      db.summaryClaims.createAlias(
+        $_aliasNameGenerator(
+          db.summaryClaimSources.claimId,
+          db.summaryClaims.id,
+        ),
+      );
+
+  $$SummaryClaimsTableProcessedTableManager get claimId {
+    final $_column = $_itemColumn<String>('claim_id')!;
+
+    final manager = $$SummaryClaimsTableTableManager(
+      $_db,
+      $_db.summaryClaims,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_claimIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $SentencesTable _sentenceIdTable(_$EchoNoteDatabase db) =>
+      db.sentences.createAlias(
+        $_aliasNameGenerator(
+          db.summaryClaimSources.sentenceId,
+          db.sentences.id,
+        ),
+      );
+
+  $$SentencesTableProcessedTableManager get sentenceId {
+    final $_column = $_itemColumn<String>('sentence_id')!;
+
+    final manager = $$SentencesTableTableManager(
+      $_db,
+      $_db.sentences,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_sentenceIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$SummaryClaimSourcesTableFilterComposer
+    extends Composer<_$EchoNoteDatabase, $SummaryClaimSourcesTable> {
+  $$SummaryClaimSourcesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SummaryClaimsTableFilterComposer get claimId {
+    final $$SummaryClaimsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.claimId,
+      referencedTable: $db.summaryClaims,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummaryClaimsTableFilterComposer(
+            $db: $db,
+            $table: $db.summaryClaims,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$SentencesTableFilterComposer get sentenceId {
+    final $$SentencesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sentenceId,
+      referencedTable: $db.sentences,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SentencesTableFilterComposer(
+            $db: $db,
+            $table: $db.sentences,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SummaryClaimSourcesTableOrderingComposer
+    extends Composer<_$EchoNoteDatabase, $SummaryClaimSourcesTable> {
+  $$SummaryClaimSourcesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SummaryClaimsTableOrderingComposer get claimId {
+    final $$SummaryClaimsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.claimId,
+      referencedTable: $db.summaryClaims,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummaryClaimsTableOrderingComposer(
+            $db: $db,
+            $table: $db.summaryClaims,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$SentencesTableOrderingComposer get sentenceId {
+    final $$SentencesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sentenceId,
+      referencedTable: $db.sentences,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SentencesTableOrderingComposer(
+            $db: $db,
+            $table: $db.sentences,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SummaryClaimSourcesTableAnnotationComposer
+    extends Composer<_$EchoNoteDatabase, $SummaryClaimSourcesTable> {
+  $$SummaryClaimSourcesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  $$SummaryClaimsTableAnnotationComposer get claimId {
+    final $$SummaryClaimsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.claimId,
+      referencedTable: $db.summaryClaims,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummaryClaimsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.summaryClaims,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$SentencesTableAnnotationComposer get sentenceId {
+    final $$SentencesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.sentenceId,
+      referencedTable: $db.sentences,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SentencesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sentences,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SummaryClaimSourcesTableTableManager
+    extends
+        RootTableManager<
+          _$EchoNoteDatabase,
+          $SummaryClaimSourcesTable,
+          SummaryClaimSource,
+          $$SummaryClaimSourcesTableFilterComposer,
+          $$SummaryClaimSourcesTableOrderingComposer,
+          $$SummaryClaimSourcesTableAnnotationComposer,
+          $$SummaryClaimSourcesTableCreateCompanionBuilder,
+          $$SummaryClaimSourcesTableUpdateCompanionBuilder,
+          (SummaryClaimSource, $$SummaryClaimSourcesTableReferences),
+          SummaryClaimSource,
+          PrefetchHooks Function({bool claimId, bool sentenceId})
+        > {
+  $$SummaryClaimSourcesTableTableManager(
+    _$EchoNoteDatabase db,
+    $SummaryClaimSourcesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SummaryClaimSourcesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SummaryClaimSourcesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$SummaryClaimSourcesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> claimId = const Value.absent(),
+                Value<String> sentenceId = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SummaryClaimSourcesCompanion(
+                claimId: claimId,
+                sentenceId: sentenceId,
+                position: position,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String claimId,
+                required String sentenceId,
+                required int position,
+                Value<int> rowid = const Value.absent(),
+              }) => SummaryClaimSourcesCompanion.insert(
+                claimId: claimId,
+                sentenceId: sentenceId,
+                position: position,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$SummaryClaimSourcesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({claimId = false, sentenceId = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [],
@@ -5244,15 +7957,711 @@ class $$SummariesTableTableManager
                       dynamic
                     >
                   >(state) {
-                    if (recordingId) {
+                    if (claimId) {
                       state =
                           state.withJoin(
                                 currentTable: table,
-                                currentColumn: table.recordingId,
-                                referencedTable: $$SummariesTableReferences
-                                    ._recordingIdTable(db),
-                                referencedColumn: $$SummariesTableReferences
-                                    ._recordingIdTable(db)
+                                currentColumn: table.claimId,
+                                referencedTable:
+                                    $$SummaryClaimSourcesTableReferences
+                                        ._claimIdTable(db),
+                                referencedColumn:
+                                    $$SummaryClaimSourcesTableReferences
+                                        ._claimIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+                    if (sentenceId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.sentenceId,
+                                referencedTable:
+                                    $$SummaryClaimSourcesTableReferences
+                                        ._sentenceIdTable(db),
+                                referencedColumn:
+                                    $$SummaryClaimSourcesTableReferences
+                                        ._sentenceIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SummaryClaimSourcesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$EchoNoteDatabase,
+      $SummaryClaimSourcesTable,
+      SummaryClaimSource,
+      $$SummaryClaimSourcesTableFilterComposer,
+      $$SummaryClaimSourcesTableOrderingComposer,
+      $$SummaryClaimSourcesTableAnnotationComposer,
+      $$SummaryClaimSourcesTableCreateCompanionBuilder,
+      $$SummaryClaimSourcesTableUpdateCompanionBuilder,
+      (SummaryClaimSource, $$SummaryClaimSourcesTableReferences),
+      SummaryClaimSource,
+      PrefetchHooks Function({bool claimId, bool sentenceId})
+    >;
+typedef $$SummaryRejectionsTableCreateCompanionBuilder =
+    SummaryRejectionsCompanion Function({
+      required String id,
+      required String summaryId,
+      required int position,
+      required String content,
+      required String reason,
+      Value<String?> offendingToken,
+      Value<int> rowid,
+    });
+typedef $$SummaryRejectionsTableUpdateCompanionBuilder =
+    SummaryRejectionsCompanion Function({
+      Value<String> id,
+      Value<String> summaryId,
+      Value<int> position,
+      Value<String> content,
+      Value<String> reason,
+      Value<String?> offendingToken,
+      Value<int> rowid,
+    });
+
+final class $$SummaryRejectionsTableReferences
+    extends
+        BaseReferences<
+          _$EchoNoteDatabase,
+          $SummaryRejectionsTable,
+          SummaryRejection
+        > {
+  $$SummaryRejectionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $SummariesTable _summaryIdTable(_$EchoNoteDatabase db) =>
+      db.summaries.createAlias(
+        $_aliasNameGenerator(db.summaryRejections.summaryId, db.summaries.id),
+      );
+
+  $$SummariesTableProcessedTableManager get summaryId {
+    final $_column = $_itemColumn<String>('summary_id')!;
+
+    final manager = $$SummariesTableTableManager(
+      $_db,
+      $_db.summaries,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_summaryIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$SummaryRejectionsTableFilterComposer
+    extends Composer<_$EchoNoteDatabase, $SummaryRejectionsTable> {
+  $$SummaryRejectionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get offendingToken => $composableBuilder(
+    column: $table.offendingToken,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SummariesTableFilterComposer get summaryId {
+    final $$SummariesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.summaryId,
+      referencedTable: $db.summaries,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummariesTableFilterComposer(
+            $db: $db,
+            $table: $db.summaries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SummaryRejectionsTableOrderingComposer
+    extends Composer<_$EchoNoteDatabase, $SummaryRejectionsTable> {
+  $$SummaryRejectionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get offendingToken => $composableBuilder(
+    column: $table.offendingToken,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SummariesTableOrderingComposer get summaryId {
+    final $$SummariesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.summaryId,
+      referencedTable: $db.summaries,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummariesTableOrderingComposer(
+            $db: $db,
+            $table: $db.summaries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SummaryRejectionsTableAnnotationComposer
+    extends Composer<_$EchoNoteDatabase, $SummaryRejectionsTable> {
+  $$SummaryRejectionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
+
+  GeneratedColumn<String> get offendingToken => $composableBuilder(
+    column: $table.offendingToken,
+    builder: (column) => column,
+  );
+
+  $$SummariesTableAnnotationComposer get summaryId {
+    final $$SummariesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.summaryId,
+      referencedTable: $db.summaries,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummariesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.summaries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SummaryRejectionsTableTableManager
+    extends
+        RootTableManager<
+          _$EchoNoteDatabase,
+          $SummaryRejectionsTable,
+          SummaryRejection,
+          $$SummaryRejectionsTableFilterComposer,
+          $$SummaryRejectionsTableOrderingComposer,
+          $$SummaryRejectionsTableAnnotationComposer,
+          $$SummaryRejectionsTableCreateCompanionBuilder,
+          $$SummaryRejectionsTableUpdateCompanionBuilder,
+          (SummaryRejection, $$SummaryRejectionsTableReferences),
+          SummaryRejection,
+          PrefetchHooks Function({bool summaryId})
+        > {
+  $$SummaryRejectionsTableTableManager(
+    _$EchoNoteDatabase db,
+    $SummaryRejectionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SummaryRejectionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SummaryRejectionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SummaryRejectionsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> summaryId = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<String> content = const Value.absent(),
+                Value<String> reason = const Value.absent(),
+                Value<String?> offendingToken = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SummaryRejectionsCompanion(
+                id: id,
+                summaryId: summaryId,
+                position: position,
+                content: content,
+                reason: reason,
+                offendingToken: offendingToken,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String summaryId,
+                required int position,
+                required String content,
+                required String reason,
+                Value<String?> offendingToken = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SummaryRejectionsCompanion.insert(
+                id: id,
+                summaryId: summaryId,
+                position: position,
+                content: content,
+                reason: reason,
+                offendingToken: offendingToken,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$SummaryRejectionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({summaryId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (summaryId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.summaryId,
+                                referencedTable:
+                                    $$SummaryRejectionsTableReferences
+                                        ._summaryIdTable(db),
+                                referencedColumn:
+                                    $$SummaryRejectionsTableReferences
+                                        ._summaryIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SummaryRejectionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$EchoNoteDatabase,
+      $SummaryRejectionsTable,
+      SummaryRejection,
+      $$SummaryRejectionsTableFilterComposer,
+      $$SummaryRejectionsTableOrderingComposer,
+      $$SummaryRejectionsTableAnnotationComposer,
+      $$SummaryRejectionsTableCreateCompanionBuilder,
+      $$SummaryRejectionsTableUpdateCompanionBuilder,
+      (SummaryRejection, $$SummaryRejectionsTableReferences),
+      SummaryRejection,
+      PrefetchHooks Function({bool summaryId})
+    >;
+typedef $$SummaryGapsTableCreateCompanionBuilder =
+    SummaryGapsCompanion Function({
+      required String id,
+      required String summaryId,
+      required int firstSentenceNumber,
+      required int lastSentenceNumber,
+      required String reason,
+      Value<int> rowid,
+    });
+typedef $$SummaryGapsTableUpdateCompanionBuilder =
+    SummaryGapsCompanion Function({
+      Value<String> id,
+      Value<String> summaryId,
+      Value<int> firstSentenceNumber,
+      Value<int> lastSentenceNumber,
+      Value<String> reason,
+      Value<int> rowid,
+    });
+
+final class $$SummaryGapsTableReferences
+    extends BaseReferences<_$EchoNoteDatabase, $SummaryGapsTable, SummaryGap> {
+  $$SummaryGapsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $SummariesTable _summaryIdTable(_$EchoNoteDatabase db) =>
+      db.summaries.createAlias(
+        $_aliasNameGenerator(db.summaryGaps.summaryId, db.summaries.id),
+      );
+
+  $$SummariesTableProcessedTableManager get summaryId {
+    final $_column = $_itemColumn<String>('summary_id')!;
+
+    final manager = $$SummariesTableTableManager(
+      $_db,
+      $_db.summaries,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_summaryIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$SummaryGapsTableFilterComposer
+    extends Composer<_$EchoNoteDatabase, $SummaryGapsTable> {
+  $$SummaryGapsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get firstSentenceNumber => $composableBuilder(
+    column: $table.firstSentenceNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastSentenceNumber => $composableBuilder(
+    column: $table.lastSentenceNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SummariesTableFilterComposer get summaryId {
+    final $$SummariesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.summaryId,
+      referencedTable: $db.summaries,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummariesTableFilterComposer(
+            $db: $db,
+            $table: $db.summaries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SummaryGapsTableOrderingComposer
+    extends Composer<_$EchoNoteDatabase, $SummaryGapsTable> {
+  $$SummaryGapsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get firstSentenceNumber => $composableBuilder(
+    column: $table.firstSentenceNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastSentenceNumber => $composableBuilder(
+    column: $table.lastSentenceNumber,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SummariesTableOrderingComposer get summaryId {
+    final $$SummariesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.summaryId,
+      referencedTable: $db.summaries,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummariesTableOrderingComposer(
+            $db: $db,
+            $table: $db.summaries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SummaryGapsTableAnnotationComposer
+    extends Composer<_$EchoNoteDatabase, $SummaryGapsTable> {
+  $$SummaryGapsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get firstSentenceNumber => $composableBuilder(
+    column: $table.firstSentenceNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lastSentenceNumber => $composableBuilder(
+    column: $table.lastSentenceNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
+
+  $$SummariesTableAnnotationComposer get summaryId {
+    final $$SummariesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.summaryId,
+      referencedTable: $db.summaries,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SummariesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.summaries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SummaryGapsTableTableManager
+    extends
+        RootTableManager<
+          _$EchoNoteDatabase,
+          $SummaryGapsTable,
+          SummaryGap,
+          $$SummaryGapsTableFilterComposer,
+          $$SummaryGapsTableOrderingComposer,
+          $$SummaryGapsTableAnnotationComposer,
+          $$SummaryGapsTableCreateCompanionBuilder,
+          $$SummaryGapsTableUpdateCompanionBuilder,
+          (SummaryGap, $$SummaryGapsTableReferences),
+          SummaryGap,
+          PrefetchHooks Function({bool summaryId})
+        > {
+  $$SummaryGapsTableTableManager(_$EchoNoteDatabase db, $SummaryGapsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SummaryGapsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SummaryGapsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SummaryGapsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> summaryId = const Value.absent(),
+                Value<int> firstSentenceNumber = const Value.absent(),
+                Value<int> lastSentenceNumber = const Value.absent(),
+                Value<String> reason = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SummaryGapsCompanion(
+                id: id,
+                summaryId: summaryId,
+                firstSentenceNumber: firstSentenceNumber,
+                lastSentenceNumber: lastSentenceNumber,
+                reason: reason,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String summaryId,
+                required int firstSentenceNumber,
+                required int lastSentenceNumber,
+                required String reason,
+                Value<int> rowid = const Value.absent(),
+              }) => SummaryGapsCompanion.insert(
+                id: id,
+                summaryId: summaryId,
+                firstSentenceNumber: firstSentenceNumber,
+                lastSentenceNumber: lastSentenceNumber,
+                reason: reason,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$SummaryGapsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({summaryId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (summaryId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.summaryId,
+                                referencedTable: $$SummaryGapsTableReferences
+                                    ._summaryIdTable(db),
+                                referencedColumn: $$SummaryGapsTableReferences
+                                    ._summaryIdTable(db)
                                     .id,
                               )
                               as T;
@@ -5269,19 +8678,19 @@ class $$SummariesTableTableManager
       );
 }
 
-typedef $$SummariesTableProcessedTableManager =
+typedef $$SummaryGapsTableProcessedTableManager =
     ProcessedTableManager<
       _$EchoNoteDatabase,
-      $SummariesTable,
-      Summary,
-      $$SummariesTableFilterComposer,
-      $$SummariesTableOrderingComposer,
-      $$SummariesTableAnnotationComposer,
-      $$SummariesTableCreateCompanionBuilder,
-      $$SummariesTableUpdateCompanionBuilder,
-      (Summary, $$SummariesTableReferences),
-      Summary,
-      PrefetchHooks Function({bool recordingId})
+      $SummaryGapsTable,
+      SummaryGap,
+      $$SummaryGapsTableFilterComposer,
+      $$SummaryGapsTableOrderingComposer,
+      $$SummaryGapsTableAnnotationComposer,
+      $$SummaryGapsTableCreateCompanionBuilder,
+      $$SummaryGapsTableUpdateCompanionBuilder,
+      (SummaryGap, $$SummaryGapsTableReferences),
+      SummaryGap,
+      PrefetchHooks Function({bool summaryId})
     >;
 
 class $EchoNoteDatabaseManager {
@@ -5297,4 +8706,12 @@ class $EchoNoteDatabaseManager {
       $$SentencesTableTableManager(_db, _db.sentences);
   $$SummariesTableTableManager get summaries =>
       $$SummariesTableTableManager(_db, _db.summaries);
+  $$SummaryClaimsTableTableManager get summaryClaims =>
+      $$SummaryClaimsTableTableManager(_db, _db.summaryClaims);
+  $$SummaryClaimSourcesTableTableManager get summaryClaimSources =>
+      $$SummaryClaimSourcesTableTableManager(_db, _db.summaryClaimSources);
+  $$SummaryRejectionsTableTableManager get summaryRejections =>
+      $$SummaryRejectionsTableTableManager(_db, _db.summaryRejections);
+  $$SummaryGapsTableTableManager get summaryGaps =>
+      $$SummaryGapsTableTableManager(_db, _db.summaryGaps);
 }

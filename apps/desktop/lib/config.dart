@@ -49,6 +49,10 @@ final class EchoNoteConfig {
   String get databasePath => '$storageDir/echonote.sqlite';
   String get audioDir => '$storageDir/audio';
 
+  /// Zielordner für Exporte. Bewusst **neben** den Daten und nicht darin: Ein
+  /// Export ist ein Artefakt des Nutzers und überlebt das Löschen des Projekts.
+  String get exportDir => '$storageDir/export';
+
   bool get vadModelPresent => File(vadModel).existsSync();
   bool get whisperReady =>
       File(whisperBinary).existsSync() && File(whisperModel).existsSync();

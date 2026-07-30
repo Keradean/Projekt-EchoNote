@@ -11,7 +11,7 @@ library;
 import 'package:echonote_domain/echonote_domain.dart';
 import 'package:flutter/material.dart';
 
-import 'transcript_view.dart' show formatTimestamp;
+
 
 class SummaryView extends StatelessWidget {
   const SummaryView({

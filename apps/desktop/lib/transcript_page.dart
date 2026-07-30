@@ -3,7 +3,6 @@ library;
 
 import 'dart:async';
 
-import 'package:echonote_ai_engine/echonote_ai_engine.dart' show SummaryRun;
 import 'package:echonote_domain/echonote_domain.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -52,13 +51,14 @@ class _TranscriptPageState extends ConsumerState<TranscriptPage> {
   bool _searching = false;
   Timer? _debounce;
 
-  // --- Zusammenfassung (M6) ---
+  // --- Zusammenfassung (M6, seit M7 gespeichert) ---
   bool _summaryOpen = false;
   bool _summarizing = false;
 
-  /// Der letzte Lauf bleibt erhalten: Ein erneutes Öffnen darf das 7B-Modell
-  /// nicht noch einmal starten — das kostet auf dem FLOOR Minuten.
-  SummaryRun? _summaryRun;
+  /// Die zuletzt geladene oder erzeugte Zusammenfassung. Ein erneuter Lauf
+  /// kostet auf dem FLOOR Minuten — seit M7 überlebt das Ergebnis sogar den
+  /// Programmstart, weil es mit seinen Belegen in der Datenbank liegt.
+  Summary? _summary;
   String? _summaryError;
 
   @override
@@ -119,15 +119,34 @@ class _TranscriptPageState extends ConsumerState<TranscriptPage> {
     await _jumpTo(sentence, player);
   }
 
-  /// Startet den Zusammenfassungslauf — oder zeigt nur den vorhandenen.
-  Future<void> _toggleSummary(List<TranscriptSentence> sentences) async {
+  /// Zeigt die Zusammenfassung — gespeicherte zuerst, sonst neuer Lauf.
+  Future<void> _toggleSummary() async {
     if (_summarizing) return;
     if (_summaryOpen) {
       setState(() => _summaryOpen = false);
       return;
     }
-    if (_summaryRun != null) {
+    if (_summary != null) {
       setState(() {
+        _summaryOpen = true;
+        _searchOpen = false;
+      });
+      return;
+    }
+
+    // Vor dem Modelllauf nachsehen, ob schon eine vorliegt: Ein 7B-Lauf für
+    // ein Ergebnis, das bereits in der Datenbank steht, wäre pure Wartezeit.
+    Summary? stored;
+    try {
+      stored = await ref.read(storedSummaryProvider(widget.recordingId).future);
+    } catch (_) {
+      // Kein gespeichertes Ergebnis lesbar — dann eben neu rechnen.
+      stored = null;
+    }
+    if (!mounted) return;
+    if (stored != null) {
+      setState(() {
+        _summary = stored;
         _summaryOpen = true;
         _searchOpen = false;
       });
@@ -141,11 +160,11 @@ class _TranscriptPageState extends ConsumerState<TranscriptPage> {
       _summaryError = null;
     });
 
-    final result = await ref.read(runSummaryProvider)(sentences);
+    final result = await ref.read(runSummaryProvider)(widget.recordingId);
     if (!mounted) return;
     setState(() {
       _summarizing = false;
-      _summaryRun = result.fold((run) => run, (_) => null);
+      _summary = result.fold((s) => s, (_) => null);
       _summaryError = result.fold((_) => null, (e) => e.userMessage);
     });
   }
@@ -168,8 +187,7 @@ class _TranscriptPageState extends ConsumerState<TranscriptPage> {
             key: const Key('toggle-summary'),
             tooltip: _summaryOpen ? 'Zurück zum Transkript' : 'Zusammenfassen',
             icon: Icon(_summaryOpen ? Icons.notes : Icons.auto_awesome),
-            onPressed:
-                sentences.isEmpty ? null : () => _toggleSummary(sentences),
+            onPressed: sentences.isEmpty ? null : _toggleSummary,
           ),
           IconButton(
             key: const Key('toggle-search'),
@@ -214,12 +232,12 @@ class _TranscriptPageState extends ConsumerState<TranscriptPage> {
             if (_summaryError != null) {
               return Center(child: Text('Zusammenfassung: $_summaryError'));
             }
-            final run = _summaryRun!;
+            final summary = _summary!;
             return SummaryView(
-              result: run.result,
+              result: summary.result,
               // Die im Parser erkannten Fehlstellen enden nicht im Datenmodell,
               // sondern werden angezeigt.
-              unprocessedSections: run.unprocessedSections,
+              unprocessedSections: summary.gaps,
               onJumpToSource: (source) => _jumpTo(source, player),
             );
           }

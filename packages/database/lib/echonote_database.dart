@@ -99,11 +99,80 @@ class Summaries extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Eine angenommene Aussage einer Zusammenfassung (M7, Schema v5).
+///
+/// Bewusst **relational** statt als JSON-Blob in `summaries.content`: Die
+/// Belegkette Aussage→Satz ist der Kern der Nachprüfbarkeit. Als Blob läge sie
+/// außerhalb jeder Fremdschlüsselprüfung — ein gelöschter Satz hinterließe eine
+/// Aussage, die auf ein Phantom zeigt. Genau diese Klasse von Waisen wurde in
+/// M5.5 beseitigt; sie über die Zusammenfassung wieder einzuführen, wäre ein
+/// Rückschritt.
+class SummaryClaims extends Table {
+  TextColumn get id => text()();
+  TextColumn get summaryId => text()
+      .references(Summaries, #id)
+      .customConstraint('NOT NULL REFERENCES summaries(id) ON DELETE CASCADE')();
+  IntColumn get position => integer()();
+  TextColumn get content => text()();
+  BoolColumn get isUncertain => boolean().withDefault(const Constant(false))();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Die Belege einer Aussage: Verweis auf **echte** Transkriptsätze.
+class SummaryClaimSources extends Table {
+  TextColumn get claimId => text().references(SummaryClaims, #id).customConstraint(
+      'NOT NULL REFERENCES summary_claims(id) ON DELETE CASCADE')();
+  TextColumn get sentenceId => text()
+      .references(Sentences, #id)
+      .customConstraint('NOT NULL REFERENCES sentences(id) ON DELETE CASCADE')();
+  IntColumn get position => integer()();
+  @override
+  Set<Column> get primaryKey => {claimId, sentenceId};
+}
+
+/// Verworfene Aussagen — bleiben einsehbar, damit Verwerfen nicht heimlich ist.
+class SummaryRejections extends Table {
+  TextColumn get id => text()();
+  TextColumn get summaryId => text()
+      .references(Summaries, #id)
+      .customConstraint('NOT NULL REFERENCES summaries(id) ON DELETE CASCADE')();
+  IntColumn get position => integer()();
+  TextColumn get content => text()();
+  TextColumn get reason => text()();
+  TextColumn get offendingToken => text().nullable()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Fehlstellen: Abschnitte, die nicht verarbeitet werden konnten (M6b).
+class SummaryGaps extends Table {
+  TextColumn get id => text()();
+  TextColumn get summaryId => text()
+      .references(Summaries, #id)
+      .customConstraint('NOT NULL REFERENCES summaries(id) ON DELETE CASCADE')();
+  IntColumn get firstSentenceNumber => integer()();
+  IntColumn get lastSentenceNumber => integer()();
+  TextColumn get reason => text()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 // ===========================================================================
 // Datenbank
 // ===========================================================================
 
-@DriftDatabase(tables: [Projects, Recordings, Segments, Sentences, Summaries])
+@DriftDatabase(tables: [
+  Projects,
+  Recordings,
+  Segments,
+  Sentences,
+  Summaries,
+  SummaryClaims,
+  SummaryClaimSources,
+  SummaryRejections,
+  SummaryGaps,
+])
 class EchoNoteDatabase extends _$EchoNoteDatabase {
   EchoNoteDatabase(super.e);
 
@@ -111,7 +180,7 @@ class EchoNoteDatabase extends _$EchoNoteDatabase {
   factory EchoNoteDatabase.memory() => EchoNoteDatabase(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -119,6 +188,7 @@ class EchoNoteDatabase extends _$EchoNoteDatabase {
           await m.createAll();
           await _createSearchIndexes(this);
           await _createIndexSyncTriggers(this);
+          await _createGroundingTriggers(this);
         },
         onUpgrade: (m, from, to) async {
           // v2 (M3): persistierter Versuchszähler für Retry/dead_letter.
@@ -139,6 +209,13 @@ class EchoNoteDatabase extends _$EchoNoteDatabase {
           // Sätze UND beide Suchindizes zurück; der Inhalt blieb auffindbar.
           if (from < 4) {
             await _upgradeToReferentialIntegrity(this);
+          }
+          // v5 (M7): Die Zusammenfassung wird mit ihren Belegen gespeichert,
+          // damit der Export sie mitschreiben kann. Bis v4 lag nur Fließtext in
+          // `summaries.content` — daraus ließe sich keine Belegkette
+          // rekonstruieren.
+          if (from < 5) {
+            await upgradeToGroundedSummaries(m, this);
           }
         },
         beforeOpen: (details) async {
@@ -163,6 +240,44 @@ Future<void> _createIndexSyncTriggers(EchoNoteDatabase db) async {
     BEGIN
       DELETE FROM sentences_fts WHERE sentence_id = OLD.id;
       DELETE FROM sentences_trigram WHERE sentence_id = OLD.id;
+    END
+  ''');
+}
+
+/// Migrationsschritt v4→v5 (M7): Belegtabellen für die Zusammenfassung.
+///
+/// **Public**, damit der Migrationstest die echte Implementierung ausführt und
+/// keine Kopie der Schrittfolge — dieselbe Haltung wie bei `purgeOrphans` (M5.5).
+///
+/// Der Altbestand (`summaries.content`, reiner Fließtext) bleibt unangetastet:
+/// Aus ihm ließen sich Belege nicht rekonstruieren, und Erfinden wäre hier die
+/// schlechteste aller Optionen. Eine alte Zusammenfassung erscheint danach ohne
+/// Aussagen — sichtbar leer statt scheinbar belegt.
+Future<void> upgradeToGroundedSummaries(Migrator m, EchoNoteDatabase db) async {
+  await m.createTable(db.summaryClaims);
+  await m.createTable(db.summaryClaimSources);
+  await m.createTable(db.summaryRejections);
+  await m.createTable(db.summaryGaps);
+  await _createGroundingTriggers(db);
+}
+
+/// Hält die Zusage „**jede** gespeicherte Aussage ist belegt" auch beim Löschen.
+///
+/// `ON DELETE CASCADE` allein räumt nur die Beleg**zeile** ab: Verschwindet ein
+/// zitierter Satz, bliebe die Aussage stehen — mit weniger oder gar keinen
+/// Quellen. Sie sähe unverändert belegt aus, wäre aber nie in dieser Form durch
+/// das Tor gekommen. Deshalb fällt die **Aussage selbst**, sobald einer ihrer
+/// Belege verschwindet: Geprüft wurde gegen genau diese Satzmenge, nicht gegen
+/// einen Rest davon.
+///
+/// Der Trigger sitzt wie der FTS-Trigger aus M5.5 in der Datenbank, damit er für
+/// **jeden** Löschpfad gilt — auch für Cascades, die kein Dart-Code anfasst.
+Future<void> _createGroundingTriggers(EchoNoteDatabase db) async {
+  await db.customStatement('''
+    CREATE TRIGGER IF NOT EXISTS summary_claims_ad_source
+    AFTER DELETE ON summary_claim_sources
+    BEGIN
+      DELETE FROM summary_claims WHERE id = OLD.claim_id;
     END
   ''');
 }
@@ -792,42 +907,106 @@ class DriftTranscriptRepository implements dom.TranscriptRepository {
     }).toList();
   }
 
-  dom.TranscriptSentence _toSentence(Sentence r) => dom.TranscriptSentence(
-        id: dom.SentenceId(r.id),
-        recordingId: dom.RecordingId(r.recordingId),
-        segmentId: dom.SegmentId(r.segmentId),
-        text: r.content,
-        startMs: r.startMs,
-        endMs: r.endMs,
-        confidence: r.confidence,
-        audioRef: dom.AudioRef(
-          segmentId: dom.SegmentId(r.audioSegmentId),
-          offsetMs: r.audioOffsetMs,
-        ),
-        isUncertain: r.isUncertain,
-        model: r.model,
-        editedByUser: r.editedByUser,
-      );
+  dom.TranscriptSentence _toSentence(Sentence r) => _sentenceToDomain(r);
 }
+
+dom.TranscriptSentence _sentenceToDomain(Sentence r) => dom.TranscriptSentence(
+      id: dom.SentenceId(r.id),
+      recordingId: dom.RecordingId(r.recordingId),
+      segmentId: dom.SegmentId(r.segmentId),
+      text: r.content,
+      startMs: r.startMs,
+      endMs: r.endMs,
+      confidence: r.confidence,
+      audioRef: dom.AudioRef(
+        segmentId: dom.SegmentId(r.audioSegmentId),
+        offsetMs: r.audioOffsetMs,
+      ),
+      isUncertain: r.isUncertain,
+      model: r.model,
+      editedByUser: r.editedByUser,
+    );
 
 class DriftSummaryRepository implements dom.SummaryRepository {
   DriftSummaryRepository(this._db);
   final EchoNoteDatabase _db;
 
+  /// Schreibt Zusammenfassung **samt Belegen** in einer Transaktion.
+  ///
+  /// Eine Aufnahme trägt genau eine Zusammenfassung; ein neuer Lauf ersetzt den
+  /// alten vollständig. Das Ersetzen läuft über `DELETE` statt über ein Update
+  /// der Kopfzeile: Sonst blieben Aussagen des vorigen Laufs stehen und
+  /// mischten sich unter die neuen — belegt zwar, aber aus einem anderen
+  /// Ergebnis. Der Cascade räumt Aussagen, Belege, Verwerfungen und Fehlstellen
+  /// gemeinsam ab.
+  ///
+  /// `summaries.content` trägt weiterhin die flache Textfassung — sie ist
+  /// **abgeleitet** und wird beim Lesen nicht verwendet; maßgeblich sind die
+  /// Aussagen mit ihren Belegen.
   @override
   Future<dom.Result<void>> upsert(dom.Summary s) async {
     try {
-      await _db.into(_db.summaries).insertOnConflictUpdate(
-            SummariesCompanion.insert(
+      await _db.transaction(() async {
+        await (_db.delete(_db.summaries)
+              ..where((t) => t.recordingId.equals(s.recordingId.value)))
+            .go();
+
+        await _db.into(_db.summaries).insert(SummariesCompanion.insert(
               id: s.id.value,
               recordingId: s.recordingId.value,
-              content: s.text,
+              content: s.plainText,
               createdAt: s.createdAt,
               level: Value(s.level),
               model: Value(s.model),
               basedOnTranscriptHash: Value(s.basedOnTranscriptHash),
-            ),
-          );
+            ));
+
+        for (var i = 0; i < s.result.accepted.length; i++) {
+          final claim = s.result.accepted[i];
+          final claimId = '${s.id.value}_c$i';
+          await _db.into(_db.summaryClaims).insert(SummaryClaimsCompanion.insert(
+                id: claimId,
+                summaryId: s.id.value,
+                position: i,
+                content: claim.text,
+                isUncertain: Value(claim.isUncertain),
+              ));
+          for (var j = 0; j < claim.sources.length; j++) {
+            await _db
+                .into(_db.summaryClaimSources)
+                .insert(SummaryClaimSourcesCompanion.insert(
+                  claimId: claimId,
+                  sentenceId: claim.sources[j].id.value,
+                  position: j,
+                ));
+          }
+        }
+
+        for (var i = 0; i < s.result.rejected.length; i++) {
+          final r = s.result.rejected[i];
+          await _db
+              .into(_db.summaryRejections)
+              .insert(SummaryRejectionsCompanion.insert(
+                id: '${s.id.value}_r$i',
+                summaryId: s.id.value,
+                position: i,
+                content: r.text,
+                reason: r.reason.name,
+                offendingToken: Value(r.offendingToken),
+              ));
+        }
+
+        for (var i = 0; i < s.gaps.length; i++) {
+          final g = s.gaps[i];
+          await _db.into(_db.summaryGaps).insert(SummaryGapsCompanion.insert(
+                id: '${s.id.value}_g$i',
+                summaryId: s.id.value,
+                firstSentenceNumber: g.firstSentenceNumber,
+                lastSentenceNumber: g.lastSentenceNumber,
+                reason: g.reason,
+              ));
+        }
+      });
       return const dom.Ok(null);
     } catch (e) {
       return _dbErr(e);
@@ -840,17 +1019,79 @@ class DriftSummaryRepository implements dom.SummaryRepository {
       final row = await (_db.select(_db.summaries)
             ..where((t) => t.recordingId.equals(r.value)))
           .getSingleOrNull();
-      return dom.Ok(row == null
-          ? null
-          : dom.Summary(
-              id: dom.SummaryId(row.id),
-              recordingId: dom.RecordingId(row.recordingId),
-              text: row.content,
-              createdAt: row.createdAt,
-              level: row.level,
-              model: row.model,
-              basedOnTranscriptHash: row.basedOnTranscriptHash,
-            ));
+      if (row == null) return const dom.Ok(null);
+
+      // Aussagen mit ihren Quellsätzen — der Join ist der Punkt der Übung:
+      // Was hier zurückkommt, sind echte Sätze samt `audio_ref`, nicht bloß
+      // gespeicherte Nummern.
+      final claimRows = await (_db.select(_db.summaryClaims)
+            ..where((t) => t.summaryId.equals(row.id))
+            ..orderBy([(t) => OrderingTerm(expression: t.position)]))
+          .get();
+
+      final claims = <dom.GroundedClaim>[];
+      for (final c in claimRows) {
+        final joined = await (_db.select(_db.summaryClaimSources).join([
+          innerJoin(
+            _db.sentences,
+            _db.sentences.id.equalsExp(_db.summaryClaimSources.sentenceId),
+          ),
+        ])
+              ..where(_db.summaryClaimSources.claimId.equals(c.id))
+              ..orderBy([
+                OrderingTerm(expression: _db.summaryClaimSources.position),
+              ]))
+            .get();
+
+        final sources =
+            joined.map((r) => _sentenceToDomain(r.readTable(_db.sentences)));
+        claims.add(dom.GroundedClaim(
+          text: c.content,
+          sources: sources.toList(),
+          isUncertain: c.isUncertain,
+        ));
+      }
+
+      final rejectedRows = await (_db.select(_db.summaryRejections)
+            ..where((t) => t.summaryId.equals(row.id))
+            ..orderBy([(t) => OrderingTerm(expression: t.position)]))
+          .get();
+      final gapRows = await (_db.select(_db.summaryGaps)
+            ..where((t) => t.summaryId.equals(row.id))
+            ..orderBy([(t) => OrderingTerm(expression: t.firstSentenceNumber)]))
+          .get();
+
+      return dom.Ok(dom.Summary(
+        id: dom.SummaryId(row.id),
+        recordingId: dom.RecordingId(row.recordingId),
+        createdAt: row.createdAt,
+        result: dom.GroundingResult(
+          accepted: claims,
+          rejected: [
+            for (final r in rejectedRows)
+              dom.RejectedClaim(
+                text: r.content,
+                reason: dom.RejectionReason.values
+                    .firstWhere((v) => v.name == r.reason),
+                offendingToken: r.offendingToken,
+              ),
+          ],
+          // Eine abgelehnte Zusammenfassung wird gar nicht erst gespeichert —
+          // gespeichert ist immer ein ausgeliefertes Ergebnis.
+          summaryRejected: false,
+        ),
+        gaps: [
+          for (final g in gapRows)
+            dom.UnprocessedSection(
+              firstSentenceNumber: g.firstSentenceNumber,
+              lastSentenceNumber: g.lastSentenceNumber,
+              reason: g.reason,
+            ),
+        ],
+        level: row.level,
+        model: row.model,
+        basedOnTranscriptHash: row.basedOnTranscriptHash,
+      ));
     } catch (e) {
       return _dbErr(e);
     }
