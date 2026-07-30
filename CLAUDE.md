@@ -65,6 +65,8 @@ Integrationstests laufen gegen die **echte Linux-App** und brauchen ein Gerät:
 ```bash
 cd apps/desktop && flutter test integration_test/transcript_jump_test.dart -d linux
 cd apps/desktop && flutter test integration_test/search_jump_test.dart -d linux
+# M6(d): Audio → whisper.cpp → 7B → Klick auf den Beleg → Ton (~5 min, echte Modelle)
+cd apps/desktop && flutter test integration_test/summary_jump_test.dart -d linux
 ```
 
 Harnesse mit echten Modellen/Langläufen (bewusst **nicht** `*_test.dart`, damit sie nicht
@@ -129,8 +131,9 @@ M0 Skelett/DI/CI ✅ · M1 Persistenz (Drift/Plain-SQLite + FTS5) ✅ · M2 Audi
 (Kill-Test + 2-h-Dauerlauf bestanden) · M3 Transkription + ModelManager ✅ (VAD-Wirkung,
 Queue-Wiederaufnahme, gemessene Modell-Sequenz) · M4 Transkript-UI/Audio-Sprung ✅ ·
 M5 Suche ✅ (deutsche Tokenisierung) · **M5.5 Referenz-Integrität ✅** (Schema v4:
-Fremdschlüssel + CASCADE + Index-Trigger) · **M6 Zusammenfassung — in Arbeit**
-(a: Grounding-Tor ✅, b: GBNF/Chunking läuft, c: Real-Lauf, d: UI) · M7 Export/Löschen.
+Fremdschlüssel + CASCADE + Index-Trigger) · **M6 Zusammenfassung ✅** (a Grounding-Tor,
+b GBNF + map-reduce, c Real-Lauf: MAP 25,8 % / REDUCE 12,5 % Verwerfungsquote,
+d UI mit Fehlstellen-Banner und Sprung zum Beleg) · M7 Export/Löschen.
 
 **Offene Restrisiken** (vor v1-Abschluss): ein echter Mikrofon-Lauf über ~20–30 min
 (bisher nur ~12 s real; der Dauerlauf nutzt eine synthetische Quelle).

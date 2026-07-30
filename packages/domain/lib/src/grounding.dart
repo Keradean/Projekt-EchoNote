@@ -90,6 +90,28 @@ final class RejectedClaim {
   final String? offendingToken;
 }
 
+/// Ein Abschnitt der Aufnahme, der **nicht** in die Zusammenfassung eingegangen ist.
+///
+/// Das Gegenstück zur Halluzination: nicht Erfundenes, das drinsteht, sondern
+/// Belegtes, das fehlt. Beides ist eine falsche Zusage — „alles Gezeigte ist
+/// belegt" bleibt wahr, „das ist die Vorlesung" wäre falsch. Deshalb trägt der
+/// Typ die betroffenen Satznummern mit: Der Nutzer soll nachlesen können, *was*
+/// fehlt, statt nur zu erfahren, *dass* etwas fehlt.
+final class UnprocessedSection {
+  const UnprocessedSection({
+    required this.firstSentenceNumber,
+    required this.lastSentenceNumber,
+    required this.reason,
+  });
+
+  /// 1-basierte Nummern auf der Gesamtliste der Sätze.
+  final int firstSentenceNumber;
+  final int lastSentenceNumber;
+
+  /// Warum der Abschnitt ausfiel (unbrauchbare oder abgeschnittene Ausgabe).
+  final String reason;
+}
+
 /// Gesamtergebnis der Prüfung.
 final class GroundingResult {
   const GroundingResult({

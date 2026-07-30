@@ -107,9 +107,44 @@ final runTranscriptionProvider = Provider<Future<QueueRunResult> Function()>((re
 });
 
 // ---------------------------------------------------------------------------
-// Noch nicht gebaut: Zusammenfassung (M6), Export (M7)
+// Zusammenfassung (M6)
 // ---------------------------------------------------------------------------
 
+final llamaRunnerProvider = Provider<LlamaRunner>((ref) {
+  final config = ref.watch(configProvider);
+  return LlamaCliRunner(LlamaOptions(
+    binaryPath: config.llamaBinary,
+    modelPath: config.llmModel,
+  ));
+});
+
+final summarizerProvider = Provider<GroundedSummarizer>(
+    (ref) => GroundedSummarizer(runner: ref.watch(llamaRunnerProvider)));
+
+/// Der v1-Ablauf: Die Zusammenfassung läuft **unter der Modell-Sperre**.
+///
+/// Damit ist ausgeschlossen, dass Whisper (≈1,8 GB) und das 7B-Modell (≈7,5 GB)
+/// gleichzeitig im Speicher liegen — auf dem FLOOR mit 16 GB wäre das der
+/// OOM-Fall (Invariante 1, Kap. 09). Die Sperre ist derselbe Mechanismus wie
+/// bei der Transkription, nicht eine zweite Variante davon.
+final runSummaryProvider =
+    Provider<Future<Result<SummaryRun>> Function(List<TranscriptSentence>)>(
+        (ref) {
+  final manager = ref.watch(modelManagerProvider) as SequentialModelManager;
+  final summarizer = ref.watch(summarizerProvider);
+  return (sentences) => manager.withModel(
+        ModelKind.llm,
+        () => summarizer.summarize(sentences),
+      );
+});
+
+// ---------------------------------------------------------------------------
+// Noch nicht gebaut: Export (M7)
+// ---------------------------------------------------------------------------
+
+/// Platzhalter: Der Flachtext-Vertrag `SummaryEngine` trägt keine Belege und
+/// damit auch keinen Sprung zur Audiostelle. Für M6 wird deshalb
+/// [runSummaryProvider] verwendet; der Vertrag wird in M7 nachgezogen.
 final summaryEngineProvider =
     Provider<SummaryEngine>((ref) => const StubSummaryEngine());
 final exporterProvider = Provider<Exporter>((ref) => const StubExporter());

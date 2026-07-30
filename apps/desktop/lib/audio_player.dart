@@ -28,16 +28,28 @@ final class PlaybackState {
 final class SegmentAudioPlayer {
   SegmentAudioPlayer({AudioLocator? locator})
       // ignore: prefer_initializing_formals
-      : _locator = locator {
-    _player = Player();
+      : _locator = locator;
+
+  /// libmpv wird **erst beim ersten Sprung** gestartet.
+  ///
+  /// Wer nur liest, sucht oder zusammenfasst, braucht keine Audio-Ausgabe —
+  /// und ohne diese Verzögerung müsste jeder Widget-Test der Seite die
+  /// native Wiedergabe hochfahren, obwohl er sie gar nicht prüft.
+  Player? _playerOrNull;
+  List<StreamSubscription<dynamic>> _subs = const [];
+
+  Player get _player {
+    final existing = _playerOrNull;
+    if (existing != null) return existing;
+    final created = Player();
+    _playerOrNull = created;
     _subs = [
-      _player.stream.playing.listen((p) => _emit(playing: p)),
-      _player.stream.position.listen((pos) => _emit(positionInFile: pos)),
+      created.stream.playing.listen((p) => _emit(playing: p)),
+      created.stream.position.listen((pos) => _emit(positionInFile: pos)),
     ];
+    return created;
   }
 
-  late final Player _player;
-  late final List<StreamSubscription<dynamic>> _subs;
   AudioLocator? _locator;
 
   SegmentId? _openSegment;
@@ -132,6 +144,7 @@ final class SegmentAudioPlayer {
       await s.cancel();
     }
     await _state.close();
-    await _player.dispose();
+    // Nie gesprungen = nie gestartet: dann gibt es auch nichts freizugeben.
+    await _playerOrNull?.dispose();
   }
 }

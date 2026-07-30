@@ -18,24 +18,102 @@ class SummaryView extends StatelessWidget {
     super.key,
     required this.result,
     required this.onJumpToSource,
+    this.unprocessedSections = const [],
   });
 
   final GroundingResult result;
   final void Function(TranscriptSentence source) onJumpToSource;
 
+  /// Abschnitte der Aufnahme, die **nicht** in dieser Zusammenfassung stecken.
+  ///
+  /// Nicht leer heißt: unvollständig — und das muss der Nutzer sehen. Die
+  /// Erkennung im Parser (M6b) wäre sonst folgenlos, der stille Verlust nur vom
+  /// Modell in die Oberfläche verschoben.
+  final List<UnprocessedSection> unprocessedSections;
+
   @override
   Widget build(BuildContext context) {
+    // Bei einer abgelehnten Zusammenfassung wird gar nichts angezeigt — dann
+    // kann auch nichts fälschlich als vollständig gelten, und der Hinweis auf
+    // Fehlstellen entfällt zu Recht.
     if (result.summaryRejected) {
       return _RejectedNotice(result: result);
     }
-    return ListView(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final claim in result.accepted)
-          _ClaimTile(claim: claim, onJumpToSource: onJumpToSource),
-        if (result.rejected.isNotEmpty) _DiscardedNotice(result: result),
-        _DisclosureFooter(text: result.disclosure),
+        if (unprocessedSections.isNotEmpty)
+          _IncompleteBanner(sections: unprocessedSections),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            children: [
+              for (final claim in result.accepted)
+                _ClaimTile(claim: claim, onJumpToSource: onJumpToSource),
+              if (result.rejected.isNotEmpty) _DiscardedNotice(result: result),
+              _DisclosureFooter(text: result.disclosure),
+            ],
+          ),
+        ),
       ],
+    );
+  }
+}
+
+/// Die Zusammenfassung deckt nicht die ganze Aufnahme ab.
+///
+/// Bewusst so laut wie das Unsicherheits-Banner im Transkript: Fehlender
+/// belegter Inhalt ist das Spiegelbild der Halluzination. Eine Zusammenfassung,
+/// der ein Abschnitt fehlt, sieht vollständig aus — nur der Hinweis verhindert,
+/// dass sie als vollständig gelesen wird.
+class _IncompleteBanner extends StatelessWidget {
+  const _IncompleteBanner({required this.sections});
+  final List<UnprocessedSection> sections;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final n = sections.length;
+    final ranges = sections
+        .map((s) => 'Satz ${s.firstSentenceNumber}–${s.lastSentenceNumber}')
+        .join(', ');
+
+    return Container(
+      key: const Key('summary-incomplete'),
+      width: double.infinity,
+      color: scheme.errorContainer,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.report_gmailerrorred, color: scheme.onErrorContainer),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Unvollständig: $n ${n == 1 ? 'Abschnitt' : 'Abschnitte'} '
+                  'der Aufnahme fehlen in dieser Zusammenfassung.',
+                  style: TextStyle(
+                    color: scheme.onErrorContainer,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Betroffen: $ranges. Was hier steht, ist belegt — aber es ist '
+                  'nicht die ganze Aufnahme. Bitte diese Stellen im Transkript '
+                  'selbst lesen.',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: scheme.onErrorContainer),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -416,6 +416,20 @@ void main() {
       // Der verlorene Abschnitt zählt NICHT als 0 angenommene Aussagen mit,
       // sondern ist als unverarbeitet gekennzeichnet.
       expect(run.failedChunks.first.processed, isFalse);
+
+      // Und er kommt in der Form heraus, die die Oberfläche anzeigt — sonst
+      // endete die Erkennung im Datenmodell und der stille Verlust wäre nur
+      // vom Parser in die Anzeige verschoben.
+      final gaps = run.unprocessedSections;
+      expect(gaps, hasLength(1));
+      expect(gaps.first.firstSentenceNumber,
+          run.failedChunks.first.globalFirstNumber);
+      expect(gaps.first.lastSentenceNumber,
+          run.failedChunks.first.globalLastNumber);
+      expect(gaps.first.firstSentenceNumber, greaterThan(1),
+          reason: 'die Lücke muss auf GLOBALE Satznummern zeigen, sonst weist '
+              'der Hinweis den Nutzer auf die falsche Stelle im Transkript');
+      expect(gaps.first.reason, contains('abgeschnitten'));
     });
 
     test('ohne Fehlschläge ist die Zusammenfassung vollständig', () async {
@@ -433,6 +447,7 @@ void main() {
       ).summarize(sentences);
       expect(run.isIncomplete, isFalse);
       expect(run.failedChunks, isEmpty);
+      expect(run.unprocessedSections, isEmpty);
     });
   });
 

@@ -267,6 +267,90 @@ Fertig-Kriterium (DoD)**.
     `answer_key.md`): keine erfundene Falle (T1–T3), Kernfakten treu → CI-Gate
     (fixe Assertions auf verbotene Strings + Grounding-Prüfung).
   - Whisper ist beim Summary-Lauf entladen (RAM-Assertion).
+> **Umsetzung in vier Schritten** (die Schrittbuchstaben unten sind die *Bau*-Reihenfolge,
+> nicht die DoD-Punkte darüber): **(a)** Grounding-Tor + adversariale Verifikation ·
+> **(b)** GBNF-gestützte Generierung + Chunking (map-reduce) · **(c)** Real-Lauf am echten
+> Vorlesungstranskript · **(d)** UI-Einbindung. Konzept: `M6-grounding-konzept.md`.
+>
+> **(a) Das Tor** (`packages/domain/lib/src/grounding.dart`) — drei Schichten: Struktur
+> (GBNF), Referenz-Gültigkeit, Inhaltsdeckung. Schicht 3a (Zahlen/Daten) prüft **nur die
+> zitierten** Sätze; das Nachbarschaftsfenster (±1) gilt **ausschließlich** für die weiche
+> Wortdeckung 3b — sonst könnte eine erfundene Zahl als belegt gelten, weil sie zufällig
+> im Nachbarsatz steht. Schwelle 0,6 · Ablehnungsquote 30 %. Die **Negations-Lücke**
+> (Wortlaut ≠ Sinn) steht als `GroundingDisclosure` **im Produkt**, nicht nur in der Doku.
+>
+> **(b) Erzwungene Ausgabe.** Grammatik statt Bitte: Eine Aussage **ohne** Quellenangabe
+> ist syntaktisch nicht erzeugbar. `-j`/`-jf` (JSON-Schema) ist in dieser llama.cpp-Revision
+> defekt → GBNF direkt. Der **Reduce-Schritt läuft durch dasselbe Tor** (er erzeugt neue
+> Modellausgabe und wäre sonst die Hintertür). Chunk-lokale Satznummern werden **im Code**
+> auf globale gehoben, nicht im Prompt — einem Modell ist kein Nummernversatz zuzutrauen.
+>
+> **Am echten Material gefundene Fehler (keiner davon an Fixtures sichtbar):**
+> - Rohe Zeilenumbrüche im Textfeld → ungültiges JSON → **ganzer Abschnitt still
+>   verloren**. Behoben in der Grammatik (`[^"\\\n\r\t]+`) *und* beim Parsen.
+> - Das Modell schrieb Quellenverweise („(Sätze 4, 6, 7, 8)") **in den Aussagetext** —
+>   die Ziffern galten dann als unbelegte Fakten und verwarfen die halbe Map-Ausgabe.
+>   Ursache war der eigene Reduce-Prompt, der genau dieses Format vorführte.
+> - **Token-Budget 3000 ohne Deckel → Wiederholungsschleife** (74 Aussagen aus 44 Sätzen),
+>   danach erstickte der Reduce am eigenen Kontext. Behoben durch **strukturellen Deckel
+>   in der Grammatik** (`{0,7}`, also max. 8 Aussagen je Lauf) — bewusst gesetzt und als
+>   Absicht dokumentiert, im Unterschied zu einem versehentlichen Deckel.
+> - Der Rückfall-Schutz feuerte falsch: 23 Aussagen zu 7 zu verdichten ist der **Zweck**
+>   des Schritts, wurde aber als „zusammengefallen" gewertet. Maßstab ist jetzt, ob die
+>   Verdichtung **erfindet** (Verwerfungsquote), nicht wie stark sie kürzt.
+> - **Stiller Verlust sichtbar gemacht:** Die Grammatik erzwingt ≥1 Aussage, „null
+>   Aussagen" kann daher keine ehrliche Antwort sein. Unbrauchbare/abgeschnittene Ausgabe
+>   wird als **Fehlstelle** geführt (`isIncomplete`) statt als leeres Ergebnis; vollständig
+>   erzeugte Aussagen werden gerettet, ohne dass die Markierung entfällt.
+>
+> **(c) Abnahme am echten Lauf** (echtes Vorlesungstranskript, echtes Qwen2.5-7B-Q4,
+> CPU-only, 4 Abschnitte):
+> - MAP 31 erzeugt / 23 angenommen → **Quote 25,8 %**; REDUCE 8 / 7 → **Quote 12,5 %**;
+>   Endergebnis **7 belegte Aussagen**, Gesamtquote 12,5 %, nicht abgelehnt. ✅
+> - **Alle 4 Abschnitte verarbeitet**, jeder Beleg im Bereich seines eigenen Abschnitts. ✅
+> - Modell nach dem Lauf entladen (`withModel(ModelKind.llm)`). ✅
+> - **Quoten getrennt ausgewiesen**: Eine hohe Reduce-Quote hieße nicht „Tor gut", sondern
+>   „Verdichtung erfindet" — das wäre ein Befund, kein Haken.
+> - Ausgangslage vor der Nachbesserung waren 3 Aussagen; **Aussagenzahl stieg, beide
+>   Quoten sanken** → die dünne Ausbeute war **Unter-Anforderung, nicht Modellschwäche**.
+>   Die Schwelle 0,6 blieb dabei unangetastet.
+> - **Off-by-Chunk** wird bewusst **nicht** über den Real-Lauf behauptet: Bei map-reduce
+>   zitiert ein Abschnitt fast immer innerhalb der eigenen Grenze, ein grüner Lauf könnte
+>   die Umrechnung also nie beanspruchen. Belastbar ist die **Mutationsprobe**
+>   (`toGlobalNumber` → Identität ⇒ beide Off-by-Chunk-Tests rot).
+>
+> **(d) UI-Einbindung** — zwei Zusagen, beide nur Anzeigen von bereits Vorhandenem:
+> - **Fehlstellen sind sichtbar.** `SummaryRun.isIncomplete` endet nicht im Datenmodell,
+>   sondern als Warnbanner mit den **betroffenen Satznummern** — sonst wäre der stille
+>   Verlust bloß vom Parser in die Oberfläche verschoben. Zwei **Mutationsproben**:
+>   Banner entfernt ⇒ genau die beiden Fehlstellen-Tests rot; Seite reicht die Fehlstellen
+>   nicht durch ⇒ genau der Kopplungstest rot.
+> - **Ein einziger Sprungpfad.** Transkript-Klick, Suchtreffer und Summary-Beleg laufen
+>   über dieselbe Methode und damit über den `AudioLocator` (Invariante 4); eine zweite
+>   Sprunglogik für die Zusammenfassung wäre genau die Stelle, an der die beiden
+>   Zeitachsen wieder auseinanderliefen.
+> - Nebenbefund: `SegmentAudioPlayer` startet libmpv jetzt **erst beim ersten Sprung** —
+>   wer nur liest, sucht oder zusammenfasst, braucht keine Audio-Ausgabe.
+>
+> **(d) Abnahme am Real-Pfad** (`integration_test/summary_jump_test.dart`, ~4,5 min:
+> echtes Audio → whisper.cpp `large-v3-turbo` → Qwen2.5-7B-Q4 → Klick → libmpv):
+> - 6 echte Opus-Segmente à 95 s → **141 echte Sätze** → Zusammenfassung mit
+>   **3 verdichteten Aussagen, 20 anklickbaren Belegen**, 1 verworfener Aussage
+>   (sichtbar gezählt) und der Offenlegung der Prüftiefe. ✅
+> - Klick auf einen Beleg in **Segment 2**: Player bei **108 690 ms Gesamtzeit /
+>   13 690 ms Datei-Offset** — die Segmentgrenze wird korrekt umgerechnet. ✅
+> - Modell nach dem Lauf entladen (`ModelManager.active == null`). ✅
+> - **Akustische Gegenprobe statt „Hinhören":** Der Test schneidet die angesprungene
+>   Stelle heraus und lässt sie **erneut von Whisper lesen** — **100 % Wortdeckung**
+>   mit dem Quellsatz. Das ist überprüfbar und strenger als ein Höreindruck; es beweist,
+>   dass der Klick zu dem Ton führt, auf den die Aussage sich beruft.
+> - **Bewusst gewählt:** Der Beleg muss aus einem Segment **jenseits des ersten** stammen —
+>   dort sind Gesamtzeit und Datei-Offset identisch, ein Fehler bliebe unsichtbar.
+>
+> **Ehrlich benannt:** 3 Aussagen für ~9,5 min Vorlesung sind knapp. Ursache ist der
+> strukturelle Deckel (max. 8 Aussagen je Lauf) in Verbindung mit der Verdichtung — jede
+> Aussage ist belegt und anklickbar, aber die Zusammenfassung ist **eine Kurzfassung, kein
+> Skript**. Ob das für echtes Lernen reicht, entscheidet die Eigennutzung in M7.
 
 ## M7 — Export, Löschen & Daily-Use-Härtung
 - **Ziel:** Export MD/JSON, **sicheres Projekt-Löschen** (Kap. 08); reale Eigennutzung über

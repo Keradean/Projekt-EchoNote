@@ -19,16 +19,33 @@ TranscriptSentence _s(int i, String text, {bool uncertain = false}) =>
       isUncertain: uncertain,
     );
 
-Future<void> _pump(WidgetTester tester, GroundingResult result,
-        {void Function(TranscriptSentence)? onJump}) =>
+Future<void> _pump(
+  WidgetTester tester,
+  GroundingResult result, {
+  void Function(TranscriptSentence)? onJump,
+  List<UnprocessedSection> gaps = const [],
+}) =>
     tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SummaryView(
           result: result,
+          unprocessedSections: gaps,
           onJumpToSource: onJump ?? (_) {},
         ),
       ),
     ));
+
+GroundingResult _oneClaim() => GroundingResult(
+      accepted: [
+        GroundedClaim(
+          text: 'Ein Prozess ist ein Programm in Ausführung.',
+          sources: [_s(1, 'Ein Prozess ist ein Programm in Ausführung.')],
+          isUncertain: false,
+        ),
+      ],
+      rejected: const [],
+      summaryRejected: false,
+    );
 
 void main() {
   testWidgets('Der Hinweis auf die Prüftiefe ist IMMER sichtbar', (tester) async {
@@ -156,5 +173,66 @@ void main() {
         reason: 'ein gefiltertes Restartefakt sähe vollständig aus — deshalb '
             'wird gar nichts davon angezeigt');
     expect(find.textContaining('67 %'), findsOneWidget);
+  });
+
+  // =========================================================================
+  // M6(d): Der stille Verlust darf nicht vom Parser in die Anzeige wandern
+  // =========================================================================
+
+  testWidgets('FEHLSTELLE: unverarbeiteter Abschnitt ist im UI sichtbar '
+      'und benennt die betroffenen Sätze', (tester) async {
+    await _pump(
+      tester,
+      _oneClaim(),
+      gaps: const [
+        UnprocessedSection(
+          firstSentenceNumber: 41,
+          lastSentenceNumber: 84,
+          reason: 'Ausgabe abgeschnitten',
+        ),
+      ],
+    );
+
+    final banner = find.byKey(const Key('summary-incomplete'));
+    expect(banner, findsOneWidget,
+        reason: 'eine Zusammenfassung, der ein Abschnitt fehlt, sieht '
+            'vollständig aus — nur der Hinweis verhindert, dass sie als '
+            'vollständig gelesen wird');
+    expect(find.textContaining('Unvollständig'), findsOneWidget);
+    expect(find.textContaining('Satz 41–84'), findsOneWidget,
+        reason: 'der Nutzer muss nachlesen können, WAS fehlt, nicht nur DASS '
+            'etwas fehlt');
+
+    // Der Hinweis wiegt so schwer wie die Unsicherheits-Markierung in M4:
+    // Warnfläche, nicht dezenter Grauton.
+    final scheme = Theme.of(tester.element(banner)).colorScheme;
+    expect(tester.widget<Container>(banner).color, scheme.errorContainer);
+  });
+
+  testWidgets('vollständige Zusammenfassung zeigt KEINEN Fehlstellen-Hinweis',
+      (tester) async {
+    await _pump(tester, _oneClaim());
+    expect(find.byKey(const Key('summary-incomplete')), findsNothing,
+        reason: 'sonst wäre die Warnung Dauerzustand und damit bedeutungslos');
+    expect(find.byKey(const Key('grounding-disclosure')), findsOneWidget);
+  });
+
+  testWidgets('Fehlstellen-Hinweis verdrängt die Aussagen nicht', (tester) async {
+    await _pump(
+      tester,
+      _oneClaim(),
+      gaps: const [
+        UnprocessedSection(
+          firstSentenceNumber: 5,
+          lastSentenceNumber: 9,
+          reason: 'Ausgabe unbrauchbar',
+        ),
+      ],
+    );
+    expect(find.text('Ein Prozess ist ein Programm in Ausführung.'),
+        findsOneWidget);
+    expect(find.byKey(const Key('source-x1')), findsOneWidget,
+        reason: 'die belegten Aussagen bleiben vollständig bedienbar');
+    expect(find.byKey(const Key('grounding-disclosure')), findsOneWidget);
   });
 }

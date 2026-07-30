@@ -92,6 +92,7 @@ dass etwas fehlt. Deshalb:
 | Zusammenfassung fertig | Hinweis: „N Aussagen wurden verworfen, weil sie sich nicht belegen ließen" — verworfene Aussagen bleiben zur Einsicht abrufbar |
 | **Ablehnungsquote > 30 %** | **Ganze Zusammenfassung abgelehnt.** Wenn ein Drittel unbelegt war, ist das Ergebnis als Ganzes nicht vertrauenswürdig; ein stark gefiltertes Restartefakt sähe vollständig aus, wäre es aber nicht. Der Nutzer erfährt das, statt ein löchriges Ergebnis zu bekommen |
 | Aussage zitiert einen **unsicheren** Satz (`isUncertain`) | **Behalten, aber Unsicherheit vererbt** und markiert — der Beleg existiert ja, er ist nur unzuverlässig. Das ist genau der `[Unklare Passage]`-Fall aus M4 |
+| **Abschnitt gar nicht verarbeitbar** (Modellausgabe abgeschnitten/unlesbar) | **Als Fehlstelle ausgewiesen**, mit den betroffenen Satznummern. Nachgetragen in (b)/(d): Das ist das **Spiegelbild** der Halluzination — nicht Erfundenes, das drinsteht, sondern Belegtes, das fehlt. Ohne diesen Ausweis sähe die Zusammenfassung vollständig aus. Vollständig erzeugte Aussagen eines abgeschnittenen Abschnitts werden gerettet; die Fehlstellen-Markierung entfällt dadurch **nicht** |
 
 ---
 
@@ -143,8 +144,13 @@ Auffällige Werte (z. B. hohe Verwerfungsquote) sind selbst ein Befund.
 
 1. **Keine semantische Entailment-Prüfung** — Wortdeckung ≠ Bedeutungsdeckung
    (Negation, Umkehrung). v2 mit NLI-Modell.
-2. **Keine Prüfung der Vollständigkeit** — ob etwas Wichtiges *fehlt*, prüft niemand.
-   Das Versprechen ist „nichts Erfundenes", nicht „nichts Ausgelassenes".
+2. **Keine Prüfung der inhaltlichen Vollständigkeit** — ob das Modell etwas Wichtiges
+   *überging*, prüft niemand. Das Versprechen ist „nichts Erfundenes", nicht „nichts
+   Ausgelassenes". **Abgegrenzt davon** (und seit (b)/(d) sehr wohl geprüft): der
+   **technische** Verlust ganzer Abschnitte. Ein Abschnitt, dessen Ausgabe unbrauchbar
+   war, wird erkannt, in `SummaryRun.isIncomplete` geführt und dem Nutzer als Fehlstelle
+   angezeigt. Die Grammatik erzwingt mindestens eine Aussage je Lauf — „null Aussagen"
+   kann daher keine ehrliche Antwort sein, sondern nur ein verlorenes Ergebnis.
 3. **Keine Absicherung gegen falsche Transkription** — steht ein Fehler schon im
    Transkript, ist er belegt und wird übernommen. Dagegen wirken M3-Guardrails und die
    Confidence-Markierung, nicht dieses Tor.

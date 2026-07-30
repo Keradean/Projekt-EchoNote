@@ -108,6 +108,21 @@ final class SummaryRun {
   /// Aufnahme ab: „alles Gezeigte ist belegt" bleibt wahr, „das ist die
   /// Vorlesung" wäre falsch.
   bool get isIncomplete => failedChunks.isNotEmpty;
+
+  /// Die Fehlstellen in der Form, die die Oberfläche anzeigt.
+  ///
+  /// Die Erkennung des stillen Verlusts wäre wertlos, wenn ihr Ergebnis im
+  /// Datenmodell endete: Der Verlust wäre dann nur vom Parsing in die Anzeige
+  /// verschoben. Deshalb reicht `SummaryRun` sie in einem Domain-Typ weiter,
+  /// statt die Oberfläche auf die Map-Reduce-Interna schauen zu lassen.
+  List<UnprocessedSection> get unprocessedSections => [
+        for (final c in failedChunks)
+          UnprocessedSection(
+            firstSentenceNumber: c.globalFirstNumber,
+            lastSentenceNumber: c.globalLastNumber,
+            reason: c.failureReason!,
+          ),
+      ];
 }
 
 /// Erzeugt eine Zusammenfassung, in der jede Aussage belegt ist.
