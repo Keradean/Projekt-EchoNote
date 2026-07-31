@@ -189,20 +189,38 @@ final transcriptionQueueProvider = Provider<TranscriptionQueue>((ref) =>
 
 /// Der v1-Ablauf: Transkription läuft **unter der Modell-Sperre**, damit während
 /// dieser Zeit kein LLM geladen werden kann (FLOOR-OOM-Absicherung, Kap. 09).
-final runTranscriptionProvider = Provider<Future<QueueRunResult> Function()>((ref) {
+///
+/// Gibt das `Result` weiter, statt einen Fehlschlag der Sperre als Null-Lauf zu
+/// tarnen: Ein nicht ladbares Modell sah vorher aus wie "nichts zu tun".
+final runTranscriptionProvider =
+    Provider<Future<Result<QueueRunResult>> Function()>((ref) {
   final manager = ref.watch(modelManagerProvider) as SequentialModelManager;
   final queue = ref.watch(transcriptionQueueProvider);
-  return () async {
-    final result = await manager.withModel(
-      ModelKind.whisper,
-      () => queue.drain(),
-    );
-    return result.fold(
-      (r) => r,
-      (e) => const QueueRunResult(
-          reclaimed: 0, transcribed: 0, failed: 0, deadLettered: 0),
-    );
-  };
+  return () => manager.withModel(ModelKind.whisper, () => queue.drain());
+});
+
+/// Sätze + Segmente einer Aufnahme, daraus der Locator für den Audio-Sprung.
+///
+/// Steht bewusst **hier** und nicht in der Seite: Der Transkriptionslauf (siehe
+/// `transcription_run.dart`) muss ihn auffrischen können, auch wenn gerade
+/// keine Seite offen ist, die ihn zeigt.
+///
+/// `autoDispose` ist der zweite Riegel: Ohne ihn blieb ein einmal gelesenes
+/// leeres Ergebnis für die gesamte Programmlaufzeit im Cache — beim ersten
+/// echten Gebrauch stand deshalb „Noch kein Transkript vorhanden", während die
+/// Sätze längst in der Datenbank lagen.
+final transcriptProvider = FutureProvider.autoDispose.family<
+    ({List<TranscriptSentence> sentences, AudioLocator locator}),
+    RecordingId>((ref, recordingId) async {
+  final sentences =
+      await ref.watch(transcriptRepositoryProvider).byRecording(recordingId);
+  final segments =
+      await ref.watch(segmentRepositoryProvider).byRecording(recordingId);
+
+  return (
+    sentences: sentences.fold((s) => s, (_) => <TranscriptSentence>[]),
+    locator: AudioLocator(segments.fold((s) => s, (_) => <Segment>[])),
+  );
 });
 
 // ---------------------------------------------------------------------------

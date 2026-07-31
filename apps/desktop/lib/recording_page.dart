@@ -20,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'di.dart';
 import 'transcript_page.dart';
+import 'transcription_run_view.dart';
 
 class RecordingPage extends ConsumerStatefulWidget {
   const RecordingPage({super.key, required this.project});
@@ -142,7 +143,10 @@ class _RecordingPageState extends ConsumerState<RecordingPage> {
     final done = _state == RecordingStatus.done;
 
     return Scaffold(
-      appBar: AppBar(title: Text('Aufnahme — ${widget.project.name}')),
+      appBar: AppBar(
+        title: Text('Aufnahme — ${widget.project.name}'),
+        actions: const [TranscriptionRunIndicator()],
+      ),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(32),

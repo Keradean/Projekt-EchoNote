@@ -71,7 +71,15 @@ cd apps/desktop && flutter test integration_test/summary_jump_test.dart -d linux
 cd apps/desktop && flutter test integration_test/export_erase_test.dart -d linux
 # M8: aufnehmen per Knopfdruck — inkl. Lauf am ECHTEN Mikrofon (PulseAudio)
 cd apps/desktop && flutter test integration_test/recording_test.dart -d linux
+# M9: starten, während des Laufs die Seite wechseln, zurückkommen (echtes whisper.cpp, ~20 s)
+cd apps/desktop && flutter test integration_test/transcription_run_test.dart -d linux
 ```
+
+⚠️ **`pumpAndSettle` ist während eines Transkriptionslaufs unbrauchbar** — der
+Lauf-Indikator tickt im Sekundentakt, die Oberfläche kommt nie zur Ruhe. In Widget-Tests
+kommt hinzu, dass der Lauf zwischen der **künstlichen** Zeit des Tests und **echter**
+SQLite-Arbeit wechselt: `pump` treibt nur die eine Seite, `runAsync` nur die andere.
+Beide abwechselnd (siehe `settle()` in `test/transcription_run_test.dart`).
 
 Golden-Datei des Exports bewusst neu schreiben (sie ist die von Hand gelesene Fassung):
 ```bash
@@ -108,7 +116,7 @@ Schichtung (Abhängigkeiten zeigen **immer nach innen**):
 - **v1 ist sidecar-frei und CPU-only:** die App treibt whisper.cpp/llama.cpp direkt
   (Subprozess/FFI). Kein Python, kein Netz im Betrieb.
 
-### Sechs Invarianten, gegen die man nicht bauen darf
+### Sieben Invarianten, gegen die man nicht bauen darf
 1. **Sequenzielles Modell-Laden.** 7B-LLM (~7,9 GB) + Whisper (~2 GB) passen auf dem
    16-GB-FLOOR nicht koresident. Ablauf: Whisper laden → transkribieren → **entladen** →
    LLM laden → zusammenfassen. Nachweis gehört **gemessen** (VmHWM), nicht behauptet.
@@ -146,6 +154,15 @@ Schichtung (Abhängigkeiten zeigen **immer nach innen**):
    marken, verworfene Aussagen, Fehlstellen, Disclosure. Das Dokument wird ohne die App
    gelesen.
 
+7. **Lang laufende Vorgänge gehören nicht in den Seiten-State.** Transkription und
+   Zusammenfassung dauern Minuten; eine Seite lebt Sekunden. Hängt der Vorgang an ihr, ist
+   **jeder** Seitenwechsel eine Bruchstelle — die Fortsetzung nach `await` läuft gegen ein
+   entsorgtes Widget, wirft, und weder Ergebnis noch Meldung erreichen den Nutzer (real
+   passiert: `docs/BEFUND-transkript-anzeige.md`). Der Zustand gehört in einen Provider auf
+   App-Ebene (`transcriptionRunProvider`), der **selbst** wartet und **selbst** auffrischt —
+   und zwar für **alle** betroffenen Aufnahmen, denn `queue.drain()` arbeitet global. Das
+   Widget zeigt nur an. Abfangen statt verlagern kuriert nur den einen Fall.
+
 ### Modulstatus (Details: `docs/architecture/v1-backlog.md`)
 M0 Skelett/DI/CI ✅ · M1 Persistenz (Drift/Plain-SQLite + FTS5) ✅ · M2 Audio-Engine ✅
 (Kill-Test + 2-h-Dauerlauf bestanden) · M3 Transkription + ModelManager ✅ (VAD-Wirkung,
@@ -157,7 +174,9 @@ d UI mit Fehlstellen-Banner und Sprung zum Beleg) · **M7 Export/Löschen ✅**
 (Schema v5: Zusammenfassung samt Belegen persistiert; MD/JSON mit Belegen, Marken und
 Disclosure; Lösch-Bestätigung mit Zahlen; `SummaryEngine`-Vertrag nachgezogen) ·
 **M8 Aufnahme-UI ✅** (Startknopf für die M2-Engine, Ordner je Aufnahme,
-Wiederherstellung über alle Aufnahmeordner, Real-Lauf am echten Mikrofon).
+Wiederherstellung über alle Aufnahmeordner, Real-Lauf am echten Mikrofon) ·
+**M9 Lauf-Indikator + Diagnose-Panel ✅** (aus dem echten Gebrauch, siehe
+`docs/BEFUND-transkript-anzeige.md`).
 
 **v1 ist damit feature-komplett.** Was aussteht, ist **Abnahme, keine Programmierung**:
 ein echter Mic-Lauf über 20–30 min (Backlog-Restrisiko) und die Eigennutzung als

@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'di.dart';
 import 'recording_page.dart';
 import 'transcript_page.dart';
+import 'transcription_run_view.dart';
 
 class ProjectsPage extends ConsumerStatefulWidget {
   const ProjectsPage({super.key});
@@ -90,7 +91,12 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
     final projects = ref.watch(projectsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('EchoNote')),
+      appBar: AppBar(
+        title: const Text('EchoNote'),
+        // Auch hier, nicht nur im Transkript: Wer den Lauf startet und
+        // zurückgeht, muss sehen, dass er weiterläuft.
+        actions: const [TranscriptionRunIndicator()],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('new-project-button'),
         onPressed: _createProject,

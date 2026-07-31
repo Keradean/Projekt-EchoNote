@@ -79,7 +79,7 @@ void main() {
     // Ohne Segmente in der DB läuft der Durchlauf leer durch — geprüft wird,
     // dass die Verdrahtung greift und die Sperre danach frei ist.
     final run = c.read(runTranscriptionProvider);
-    final result = await run();
+    final result = (await run()).valueOrNull!;
 
     expect(result.transcribed, 0);
     expect(result.reclaimed, 0);

@@ -478,6 +478,73 @@ Fertig-Kriterium (DoD)**.
 
 ---
 
+## M9 — Lauf-Indikator und Diagnose-Panel (aus dem echten Gebrauch)
+
+- **Ziel:** Sichtbar machen, was läuft und was ankommt. Nicht neue Funktion, sondern das
+  Schließen einer Lücke, die der erste echte Gebrauch aufgerissen hat.
+- **Anlass:** `docs/BEFUND-transkript-anzeige.md` — eine 9-Minuten-Aufnahme wurde
+  vollständig transkribiert (102 Sätze in der Datenbank) und **nie angezeigt**.
+- **Abhängigkeiten:** M3, M4, M8.
+
+> **Die Wurzel war nicht das eine kaputte `ref.invalidate`.** Der Laufzustand lag im
+> Seiten-State. Damit war **jeder** Seitenwechsel während eines minutenlangen Laufs eine
+> Bruchstelle: Die Fortsetzung nach `await` lief gegen ein entsorgtes Widget, warf, und
+> weder Auffrischung noch Fertig-Meldung erreichten je den Nutzer. Eine Reparatur genau
+> dieser Zeile hätte den nächsten Seitenwechsel wieder getroffen.
+>
+> **Behoben durch Verlagerung, nicht durch Absicherung:** `transcriptionRunProvider`
+> (ein `Notifier` im Provider-Container) hält den Lauf. Er überlebt jeden Seitenwechsel,
+> wartet selbst auf das Ergebnis und frischt selbst auf. Das Widget zeigt nur noch an.
+>
+> **Drei Punkte, die zusammengehören:**
+> 1. **Der Indikator überlebt den Seitenwechsel** und steht in der Leiste **jeder** Seite,
+>    von der aus man weggehen kann. Angezeigt wird die **verstrichene Zeit** — die einzige
+>    ehrliche Angabe, weil whisper.cpp innerhalb eines Segments nichts meldet. Ein
+>    Fortschrittsbalken wäre erfunden.
+> 2. **Die Fertig-Meldung wartet.** Sie bleibt stehen, bis sie angetippt wird. Die alte
+>    Snackbar verschwand nach Sekunden — wer in der Zwischenzeit woanders war, erfuhr nie,
+>    dass der Lauf durch war.
+> 3. **Aufgefrischt wird für ALLE Aufnahmen des Laufs.** `queue.drain()` arbeitet global;
+>    nur die geöffnete Aufnahme aufzufrischen ließ die übrigen Transkripte bis zum Neustart
+>    unsichtbar. `QueueRunResult.affectedRecordings` nennt sie, bewusst einschließlich der
+>    fehlgeschlagenen Segmente — auch deren Zustand hat sich geändert.
+>
+> Dazu `autoDispose` auf `transcriptProvider` als zweiter Riegel: Ohne ihn blieb ein einmal
+> gelesenes **leeres** Ergebnis für die gesamte Programmlaufzeit im Cache.
+
+> **Diagnose-Panel (Punkt 3) — misst, justiert nicht.** Die Anzeige beantwortet die Frage,
+> die sich beim Benutzen wirklich stellt: „Warum ist da so wenig Text?" Sie trennt dazu
+> **hineingegangenes Audio** von **erkannter Sprache** und nennt den Anteil, dazu Segmente
+> nach Zustand, Segmente ohne einen einzigen Satz, Sätze, unsichere Sätze, Modell,
+> Fehlversuche und den letzten Lauf mit Dauer.
+>
+> Gerechnet wird aus der **Datenbank**, nicht aus dem Gedächtnis der Sitzung — die Frage
+> stellt sich auch Tage später. Unter einem Fünftel Sprachanteil erscheint ein Hinweis, der
+> **beide** Fehlerrichtungen nennt: Die Schwelle zu lockern holt Leises zurück und lässt
+> Phantomtext auf Stille wieder zu, gegen den sie in M3 eingebaut wurde. **Die VAD-Schwelle
+> wurde in diesem Schritt nicht angefasst.** Das ist ein eigener Schritt und muss an echtem
+> Material beide Richtungen messen (Befund: Flüstern **−56,5 dB** wird gefiltert,
+> Dokumentation **−47,3 dB** kommt durch; mit VAD 4 Fragmente, ohne VAD 17 Sätze).
+
+> **Mutationsproben (alle rot, danach zurückgesetzt):**
+> - nur die erste betroffene Aufnahme auffrischen → „ein Lauf frischt ALLE beteiligten
+>   Aufnahmen auf" rot
+> - gar nicht auffrischen → zusätzlich „das Ergebnis erreicht die geöffnete Seite ohne
+>   Zutun" rot
+> - Indikator aus der Projektübersicht entfernen → „starten, WÄHREND des Laufs weggehen"
+>   rot
+> - Warnung fest auf `false` → Warnungstest rot; Sprachdauer nicht messen → vier Tests rot
+
+> **Abnahme (gemessen, real — `integration_test/transcription_run_test.dart -d linux`,
+> echtes whisper.cpp mit `large-v3-turbo` auf echtem Audio):**
+> - Lauf über zwei Aufnahmen: **14 s**, 2 Segmente, 0 Fehler, betroffene Aufnahmen `r1, r2`. ✅
+> - Während des Laufs zurück zur Übersicht: Indikator **sichtbar weiterlaufend**. ✅
+> - Danach **beide** Transkripte da — ohne Neustart, auch das der zweiten Aufnahme. ✅
+> - Diagnose an echten Zahlen: 1 Segment rein, 1 transkribiert, 0 ohne Sprache,
+>   Audio 8000 ms, **Sprache 6220 ms (78 %)**, 2 Sätze, Modell `whisper-large-v3-turbo`. ✅
+
+---
+
 ## Abhängigkeitsgraph (kurz)
 ```
 M0 ─┬─ M1 ─┬─ M2 ── M3 ─┬─ M4 ── M5 ─┐

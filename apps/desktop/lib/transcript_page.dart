@@ -9,25 +9,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'audio_player.dart';
 import 'di.dart';
+import 'diagnostics_view.dart';
 import 'search_view.dart';
 import 'summary_view.dart';
 import 'transcript_view.dart';
-
-/// Lädt Sätze + Segmente einer Aufnahme und baut daraus den Locator.
-final transcriptProvider = FutureProvider.family<
-    ({List<TranscriptSentence> sentences, AudioLocator locator}),
-    RecordingId>((ref, recordingId) async {
-  final sentences = await ref
-      .watch(transcriptRepositoryProvider)
-      .byRecording(recordingId);
-  final segments =
-      await ref.watch(segmentRepositoryProvider).byRecording(recordingId);
-
-  return (
-    sentences: sentences.fold((s) => s, (_) => <TranscriptSentence>[]),
-    locator: AudioLocator(segments.fold((s) => s, (_) => <Segment>[])),
-  );
-});
+import 'transcription_run.dart';
+import 'transcription_run_view.dart';
 
 final audioPlayerProvider = Provider<SegmentAudioPlayer>((ref) {
   final player = SegmentAudioPlayer();
@@ -50,6 +37,8 @@ class _TranscriptPageState extends ConsumerState<TranscriptPage> {
   List<SearchHit> _hits = const [];
   bool _searching = false;
   Timer? _debounce;
+
+  bool _diagnosticsOpen = false;
 
   // --- Zusammenfassung (M6, seit M7 gespeichert) ---
   bool _summaryOpen = false;
@@ -172,17 +161,36 @@ class _TranscriptPageState extends ConsumerState<TranscriptPage> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(transcriptProvider(widget.recordingId));
+    final running = ref.watch(transcriptionRunProvider) is TranscriptionRunning;
 
     final sentences = async.valueOrNull?.sentences ?? const <TranscriptSentence>[];
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(switch ((_searchOpen, _summaryOpen)) {
-          (true, _) => 'Suche',
-          (_, true) => 'Zusammenfassung',
+        title: Text(switch ((_searchOpen, _summaryOpen, _diagnosticsOpen)) {
+          (true, _, _) => 'Suche',
+          (_, true, _) => 'Zusammenfassung',
+          (_, _, true) => 'Diagnose',
           _ => 'Transkript',
         }),
         actions: [
+          const TranscriptionRunIndicator(),
+          IconButton(
+            key: const Key('toggle-diagnostics'),
+            tooltip: _diagnosticsOpen
+                ? 'Zurück zum Transkript'
+                : 'Diagnose: was ist bei der Transkription angekommen?',
+            icon: Icon(_diagnosticsOpen
+                ? Icons.notes
+                : Icons.query_stats_outlined),
+            onPressed: () => setState(() {
+              _diagnosticsOpen = !_diagnosticsOpen;
+              if (_diagnosticsOpen) {
+                _searchOpen = false;
+                _summaryOpen = false;
+              }
+            }),
+          ),
           IconButton(
             key: const Key('toggle-summary'),
             tooltip: _summaryOpen ? 'Zurück zum Transkript' : 'Zusammenfassen',
@@ -205,19 +213,12 @@ class _TranscriptPageState extends ConsumerState<TranscriptPage> {
             key: const Key('run-transcription'),
             tooltip: 'Transkription starten',
             icon: const Icon(Icons.record_voice_over),
-            onPressed: () async {
-              final run = ref.read(runTranscriptionProvider);
-              final messenger = ScaffoldMessenger.of(context);
-              messenger.showSnackBar(const SnackBar(
-                content: Text('Transkription läuft — Modell wird geladen …'),
-              ));
-              final r = await run();
-              ref.invalidate(transcriptProvider(widget.recordingId));
-              messenger.showSnackBar(SnackBar(
-                content: Text('Fertig: ${r.transcribed} Segment(e) '
-                    'transkribiert, ${r.failed} Fehler.'),
-              ));
-            },
+            // Der Knopf stößt nur an. Weder das Warten noch das Auffrischen
+            // hängt an dieser Seite — beides macht der Controller, der den
+            // Seitenwechsel überlebt.
+            onPressed: running
+                ? null
+                : () => ref.read(transcriptionRunProvider.notifier).start(),
           ),
         ],
       ),
@@ -226,6 +227,12 @@ class _TranscriptPageState extends ConsumerState<TranscriptPage> {
         error: (e, _) => Center(child: Text('Fehler: $e')),
         data: (data) {
           final player = ref.read(audioPlayerProvider)..locator = data.locator;
+
+          // Vor dem Transkript geprüft: Die Diagnose ist gerade dann gefragt,
+          // wenn das Transkript leer ist.
+          if (_diagnosticsOpen) {
+            return DiagnosticsPanel(recordingId: widget.recordingId);
+          }
 
           if (_summaryOpen) {
             if (_summarizing) return const _SummaryProgress();
@@ -253,6 +260,13 @@ class _TranscriptPageState extends ConsumerState<TranscriptPage> {
             );
           }
 
+          // Leere Seite **und** laufender Lauf: Ohne diesen Hinweis stünde hier
+          // „Noch kein Transkript vorhanden" — was während der Arbeit daran
+          // schlicht falsch klingt.
+          if (running && data.sentences.isEmpty) {
+            return const _TranscriptionRunningHint();
+          }
+
           return TranscriptView(
             sentences: data.sentences,
             currentSentenceId: _currentId,
@@ -262,6 +276,32 @@ class _TranscriptPageState extends ConsumerState<TranscriptPage> {
       ),
     );
   }
+}
+
+class _TranscriptionRunningHint extends StatelessWidget {
+  const _TranscriptionRunningHint();
+
+  @override
+  Widget build(BuildContext context) => const Center(
+        key: Key('transcription-running-hint'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 32),
+              child: Text(
+                'Transkription läuft — Whisper arbeitet auf der CPU. Bei '
+                'längeren Aufnahmen dauert das viele Minuten.\n\n'
+                'Du kannst währenddessen woanders hingehen: Der Lauf läuft '
+                'weiter, oben in der Leiste siehst du ihn.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 /// Der Lauf dauert auf dem FLOOR Minuten — das gehört gesagt, nicht verschwiegen.

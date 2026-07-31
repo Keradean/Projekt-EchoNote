@@ -125,6 +125,84 @@ void main() {
         isTrue);
   });
 
+  group('Laufbericht (Grundlage für Anzeige und Diagnose)', () {
+    test('nennt ALLE Aufnahmen, die der Lauf angefasst hat — nicht nur eine',
+        () async {
+      // `drain()` arbeitet global. Wer daraus nur eine Aufnahme auffrischt,
+      // lässt die übrigen Transkripte bis zum Neustart unsichtbar.
+      await seed(segmentCount: 1);
+      await DriftRecordingRepository(db).upsert(Recording(
+        id: const RecordingId('r2'),
+        projectId: const ProjectId('p1'),
+        title: 'Zweite',
+        startedAt: DateTime(2026),
+      ));
+      await segments.upsert(const Segment(
+        id: SegmentId('s2'),
+        recordingId: RecordingId('r2'),
+        index: 1,
+        filePath: '/tmp/r2_part_0001.opus',
+        startMs: 0,
+        endMs: 300000,
+        finalized: true,
+      ));
+
+      final r = await TranscriptionQueue(
+        engine: _ScriptedEngine((call, req) => [_sentence(req, 0, 'X')]),
+        segments: segments,
+        transcripts: transcripts,
+      ).drain();
+
+      expect(r.transcribed, 2);
+      expect(r.affectedRecordings.map((id) => id.value).toSet(), {'r1', 'r2'});
+    });
+
+    test('misst je Segment, wie viel Audio als Sprache übrig blieb', () async {
+      // Der Fall aus dem echten Gebrauch: formal erfolgreich, inhaltlich fast
+      // leer. Ohne diese Zahl ist er von "die Aufnahme war eben kurz" nicht zu
+      // unterscheiden.
+      await seed(segmentCount: 1); // Segment: 0…300 000 ms
+      final r = await TranscriptionQueue(
+        engine: _ScriptedEngine((call, req) => [
+              // zwei Sätze à 1000 ms = 2 s Sprache in 300 s Audio
+              _sentence(req, 0, 'Kurz'),
+              _sentence(req, 1, 'Auch kurz'),
+            ]),
+        segments: segments,
+        transcripts: transcripts,
+      ).drain();
+
+      final d = r.processed.single;
+      expect(d.segmentId.value, 's1');
+      expect(d.audioMs, 300000);
+      expect(d.speechMs, 2000);
+      expect(d.sentences, 2);
+      expect(d.speechRatio, closeTo(0.0067, 0.0005));
+      expect(d.ok, isTrue);
+      expect(r.audioMs, 300000);
+      expect(r.speechMs, 2000);
+    });
+
+    test('ein gescheitertes Segment trägt seinen Fehler mit', () async {
+      await seed(segmentCount: 1);
+      final r = await TranscriptionQueue(
+        engine: _ScriptedEngine((call, req) => throw StateError('decode kaputt')),
+        segments: segments,
+        transcripts: transcripts,
+        baseBackoff: Duration.zero,
+        sleep: (_) async {},
+      ).drain();
+
+      final d = r.processed.single;
+      expect(d.ok, isFalse);
+      expect(d.error, contains('decode kaputt'));
+      expect(d.speechMs, 0);
+      // Auch der Fehlversuch zählt als angefasst: Der Segmentzustand hat sich
+      // geändert, die Anzeige muss ihn sehen.
+      expect(r.affectedRecordings.single.value, 'r1');
+    });
+  });
+
   group('Wiederaufnahme nach Neustart', () {
     test('verwaistes inProgress wird zurückgeholt und genau EINMAL neu verarbeitet',
         () async {
