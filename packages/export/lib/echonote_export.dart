@@ -10,6 +10,7 @@ export 'src/file_exporter.dart';
 export 'src/json_export.dart';
 export 'src/markdown_export.dart';
 export 'src/project_eraser.dart';
+export 'src/recording_eraser.dart';
 
 import 'package:echonote_domain/echonote_domain.dart';
 

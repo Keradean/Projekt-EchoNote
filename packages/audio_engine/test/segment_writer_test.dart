@@ -131,6 +131,71 @@ void main() {
     expect(File('${scratch.path}/seg_0003.pcm').existsSync(), isFalse);
   });
 
+  group('Segmentnummer aus dem Scratch-Pfad', () {
+    // Die Nummer bestimmt, welche `part_NNNN.opus` die Wiederherstellung
+    // schreibt. Sitzt sie daneben, entsteht kein Fehler — nur ein Segment mit
+    // falschem Namen, an falscher Stelle der Zeitachse. Deshalb wird hier die
+    // echte Funktion geprüft und nicht eine Nachbildung davon.
+    test('liest die Nummer, egal wie der Pfad davor aussieht', () {
+      expect(indexFromScratchPath('/tmp/audio/rec-1/.scratch/seg_0003.pcm'), 3);
+      expect(indexFromScratchPath('seg_0042.pcm'), 42);
+      // Ordnernamen mit Ziffern — der Regelfall seit M8: die Aufnahme-ID ist
+      // ein Zeitstempel.
+      expect(
+        indexFromScratchPath(
+            '/home/d/EchoNote/audio/rec-1753912345678/.scratch/seg_0007.pcm'),
+        7,
+      );
+      // Ungewöhnliche, aber erlaubte Zeichen im Pfad: Leerzeichen, Umlaut,
+      // Punkt, Klammern — und ein Backslash, der unter Linux ein ganz normales
+      // Zeichen im Dateinamen ist.
+      expect(
+        indexFromScratchPath(
+            r'/tmp/Vorlesung 2 (Mitschrift)/prüfung\alt/.scratch/seg_0011.pcm'),
+        11,
+      );
+    });
+
+    test('WINDOWS-FALL: Pfad mit Backslash-Trennern ergibt dieselbe Nummer',
+        () {
+      // Unter Windows liefert `Directory.listSync()` Pfade mit `\`. Die frühere
+      // Fassung zerlegte an `/`, bekam also den ganzen Pfad, und sammelte
+      // daraus alle Ziffern ein: aus dieser Zeile wurde **17539990000009**
+      // statt 9 (gemessen an der alten Fassung) — die Wiederherstellung hätte
+      // `part_17539990000009.opus` geschrieben.
+      expect(
+        indexFromScratchPath(
+            r'C:\Users\d\EchoNote\audio\rec-1753999000\.scratch\seg_0009.pcm'),
+        9,
+        reason: 'die Nummer steht vor .pcm — nicht irgendwo im Pfad',
+      );
+    });
+
+    test('unbekannter Name ergibt 0 statt einer erfundenen Nummer', () {
+      expect(indexFromScratchPath('/tmp/.scratch/kaputt.pcm'), 0);
+      expect(indexFromScratchPath('/tmp/.scratch/seg_.pcm'), 0);
+    });
+  });
+
+  test('Recovery trägt auch aus einem Ordner mit ungewöhnlichen Zeichen',
+      () async {
+    // Der Pfad kommt hier aus dem Dateisystem (`listSync`), nicht aus einem
+    // Literal — geprüft wird also die ganze Kette, nicht nur die Zerlegung.
+    final odd = Directory('${tmp.path}/Vorlesung 2 (Mitschrift) — prüfung 7')
+      ..createSync(recursive: true);
+    final scratch = Directory(scratchDirOf(odd.path))..createSync(recursive: true);
+    File('${scratch.path}/seg_0005.pcm').writeAsBytesSync(_pcmOfMs(1000));
+
+    final recovered = await RecoveryService(
+      audioDir: odd.path,
+      encoder: const _CopyEncoder(),
+    ).recover();
+
+    expect(recovered.single.index, 5);
+    expect(File('${odd.path}/part_0005.opus').existsSync(), isTrue,
+        reason: 'die Nummer aus dem Dateinamen, nicht aus dem Ordner');
+  });
+
   test(
       'REGRESSION: nebenläufige add()-Aufrufe während des Encodings gehen nicht verloren',
       () async {

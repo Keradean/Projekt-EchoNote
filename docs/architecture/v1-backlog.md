@@ -610,6 +610,116 @@ Fertig-Kriterium (DoD)**.
 
 ---
 
+## M11 — Aufnahmen verwalten
+
+Drei Aktionen im selben Kontextmenü einer Aufnahme, nach steigendem Risiko:
+**(a) Umbenennen · (b) Löschen · (c) In anderes Projekt verschieben.**
+
+### M11 (a) — Umbenennen ✅
+
+- **Ziel:** Der kleinste Eingriff, zugleich der Nachweis, dass das Kontextmenü je Aufnahme
+  trägt, bevor Löschen und Verschieben hineinkommen.
+- **Abhängigkeiten:** M7 (Projektmenü als Vorbild), M8.
+
+> **Keine Schema-Migration nötig — geprüft, nicht angenommen.** `recordings.title` existiert
+> seit Schema v1 als `NOT NULL`-Spalte (`echonote_database.dart:35`) und wird beim Anlegen
+> mit dem Zeitstempel-Vorgabenamen gefüllt. Umbenennen ist deshalb ein `UPDATE` auf eine
+> vorhandene Spalte; alte Aufnahmen tragen ihren Zeitstempelnamen ohnehin schon. Eine
+> zweite Spalte „Anzeigename" neben `title` wäre eine Verdopplung ohne Gewinn.
+
+> **Die Trennung, um die es eigentlich geht:** Der Name ist **Beschriftung**, die ID ist der
+> **Speicherort**. Der Ordner heißt nach der ID (`audioDirFor`), Segmente tragen absolute
+> Pfade, `audio_ref` verweist auf Segmente. Umbenennen fasst deshalb **keine Datei** an.
+> Wäre der Name Teil des Speicherorts, machte jeder Tippfehler das Audio unauffindbar —
+> und die Belegkette der Zusammenfassung gleich mit. Der Dialog sagt das dem Nutzer auch,
+> statt es nur zu wissen.
+
+> **`Recording.copyWith` als Einstieg, nicht als Beiwerk:** `upsert` schreibt die **ganze**
+> Zeile. Umbenennen und Verschieben ändern je ein Feld und mussten die Entität bisher von
+> Hand neu zusammensetzen — ein dabei vergessenes Feld ist nicht „unverändert", sondern
+> **gelöscht**. `finishRecordingProvider` war genau so gebaut und ist mit umgestellt.
+> `endedAt` lässt sich bewusst nicht auf `null` zurücksetzen: Eine beendete Aufnahme wird
+> nicht wieder unbeendet.
+
+> **Leerer Name ≠ Abbruch.** Abbrechen liefert `null` und ändert nichts; ein geleertes Feld
+> liefert den leeren String und setzt auf den Vorgabenamen zurück (`defaultRecordingTitle`,
+> eine Quelle für Anlegen und Rückfall). Eine unbeschriftete Zeile wäre in der Liste nicht
+> zuzuordnen — und `title` ist `NOT NULL`.
+
+> **Mutationsproben (alle rot, danach zurückgesetzt):**
+> - `copyWith` verliert `durationMs` → 2 Domain-Tests + „Name überlebt neue DB-Verbindung" rot
+> - leerer Name wird gespeichert → „fällt auf den Zeitstempel-Standard zurück" rot
+> - Abbruch verhält sich wie leerer Name → „Abbrechen ist nicht dasselbe" rot
+> - Kontextmenü an der Aufnahme entfernt → 5 Tests rot
+>
+> (Ein erster Anlauf für die dritte Probe erzeugte nur einen Compilerfehler statt eines
+> roten Tests und zählte nicht; wiederholt in einer übersetzbaren Fassung.)
+
+> **Abnahme (real, `integration_test/rename_recording_test.dart -d linux`):**
+> - Umbenennen über das Kontextmenü, dann **App neu aufgebaut** (neuer Container, neue
+>   DB-Verbindung = Programmneustart): Name steht noch, Vorgabename ist weg. ✅
+> - Audio unverändert unter `audio/rec-1753999000/` (24 176 Bytes), **kein** Ordner
+>   umbenannt oder neu angelegt. ✅
+> - Danach Transkript, Suche (`Zeitquantum`) und Klick-Sprung an die Originalstelle
+>   unverändert — mit echter Opus-Datei und libmpv. ✅
+
+### M11 (b) — Löschen ✅
+
+- **Ziel:** Eine einzelne Aufnahme entfernen — dieselbe kaskadierende Löschlogik wie beim
+  Projekt (M5.5/M7), eine Ebene tiefer gezogen. **Kein zweiter Löschpfad.**
+- **Abhängigkeiten:** M5.5, M7, M11a.
+
+> **Was geerbt wird statt nachgebaut:** `RecordingRepository.delete` ist ein nacktes
+> `DELETE` auf `recordings`. Die Kette darunter leistet die Datenbank: `ON DELETE CASCADE`
+> über Segmente → Sätze → Zusammenfassung → Belegkette (`summary_claims`,
+> `summary_claim_sources`, `summary_rejections`, `summary_gaps`), und der Trigger
+> `sentences_ad_fts` verlängert den Cascade in **beide** Suchindizes. Ein in Dart
+> nachgebauter Löschpfad wäre die Stelle, an der eines Tages ein neuer Index vergessen
+> würde.
+
+> **Reihenfolge wie beim Projekt: erst Dateien, dann Datenbank.** Scheitert eine Datei,
+> stehen die Datensätze noch — die Aufnahme bleibt sichtbar und der Versuch wiederholbar.
+> Andersherum bliebe eine **unsichtbare** Datei zurück. Bei einer Datenschutzfunktion ist
+> der sichtbare Rest der bessere Fehlerfall. Fehlgeschlagene Dateien werden **namentlich**
+> gemeldet, nicht als Erfolg verbucht.
+
+> **Der Ordner der Aufnahme fällt mit — und das ist keine Ordnungsliebe:** Beim
+> Programmstart durchsucht die Wiederherstellung **alle** Ordner unter `audio/` nach
+> liegengebliebenem Scratch (Invariante 3). Bliebe `audio/rec-<id>/` mit einem `.pcm`
+> darin stehen, versuchte sie beim nächsten Start, Segmente für eine gelöschte Aufnahme zu
+> retten. Rekursiv gelöscht wird nur ein Ordner, dessen Name auch der Aufnahme-ID
+> entspricht — Sicherung gegen den teuersten denkbaren Tippfehler.
+
+> **Die neue Naht: Löschen, während ein Transkriptionslauf die Aufnahme verarbeitet.**
+> Geprüft, nicht angenommen. `drain()` liest die offenen Segmente einmal zu Beginn und
+> arbeitet danach auf dieser Liste — ein mittendrin gelöschtes Segment steht dort noch.
+> Verhalten:
+> - Die Queue schreibt Segmentzustand und Sätze zurück. Diese Schreibvorgänge sind
+>   `insertOnConflictUpdate` — **ohne Fremdschlüssel legten sie die gelöschte Zeile wieder
+>   an**, als Waise ohne Aufnahme: unsichtbar in der Oberfläche, unauffindbar für jedes
+>   spätere Löschen. Mit `PRAGMA foreign_keys = ON` scheitern sie stattdessen, das Segment
+>   bleibt weg.
+> - Der Lauf läuft **zu Ende** und zählt das gelöschte Segment als Fehler. Kein Absturz,
+>   keine hängende Modell-Sperre, kein Datenrest. Die anderen Aufnahmen des Laufs werden
+>   normal fertig.
+> - Weil eine „1 Fehler"-Bilanz sonst rätselhaft wäre, sagt der Bestätigungsdialog es
+>   vorher, wenn gerade ein Lauf aktiv ist.
+
+> **Mutationsproben (alle rot, danach zurückgesetzt):**
+> - FTS-Trigger entschärft → Index-Rest überlebt, 2 Tests rot
+> - `PRAGMA foreign_keys = OFF` → das gelöschte Segment **kehrt zurück**, 3 Tests rot
+>   (darunter genau der Naht-Test)
+> - Ordner der Aufnahme bleibt stehen → 1 Test rot
+
+> **Abnahme (real, `integration_test/delete_recording_test.dart -d linux`):** Zwei
+> vollständige Aufnahmen im selben Projekt (echte Opus-Datei, Transkript, Zusammenfassung
+> samt Belegkette), eine davon per Klick gelöscht. Danach: alle zehn geprüften Tabellen
+> inklusive beider Suchindizes bei genau **1** Zeile, `Zeitquantum` nicht mehr auffindbar,
+> `Halbleiter` weiterhin, Datei **und** Ordner der gelöschten Aufnahme weg, die andere mit
+> 23 779 Bytes unberührt. ✅
+
+---
+
 ## Abhängigkeitsgraph (kurz)
 ```
 M0 ─┬─ M1 ─┬─ M2 ── M3 ─┬─ M4 ── M5 ─┐

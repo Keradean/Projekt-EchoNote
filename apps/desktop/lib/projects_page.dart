@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'di.dart';
 import 'recording_page.dart';
 import 'transcript_page.dart';
+import 'transcription_run.dart';
 import 'transcription_run_view.dart';
 
 class ProjectsPage extends ConsumerStatefulWidget {
@@ -165,6 +166,7 @@ class _ProjectTile extends ConsumerWidget {
                 key: Key('recording-${r.id.value}'),
                 leading: const Icon(Icons.graphic_eq),
                 title: Text(r.title),
+                trailing: _RecordingMenu(recording: r),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => TranscriptPage(recordingId: r.id),
                 )),
@@ -173,6 +175,203 @@ class _ProjectTile extends ConsumerWidget {
         ),
       ],
     );
+  }
+}
+
+/// Verwaltung **einer** Aufnahme.
+///
+/// Trägt Umbenennen und Löschen; Verschieben kommt in dasselbe Menü. Die
+/// Aktionen sind bewusst hier und nicht auf der Transkriptseite: Man verwaltet
+/// Aufnahmen in der Liste, in der man sie sieht.
+class _RecordingMenu extends ConsumerWidget {
+  const _RecordingMenu({required this.recording});
+  final Recording recording;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => PopupMenuButton<String>(
+        key: Key('recording-menu-${recording.id.value}'),
+        tooltip: 'Aufnahme verwalten',
+        onSelected: (value) => switch (value) {
+          'rename' => _rename(context, ref),
+          _ => _confirmDelete(context, ref),
+        },
+        itemBuilder: (_) => const [
+          PopupMenuItem(
+            value: 'rename',
+            child: ListTile(
+              leading: Icon(Icons.edit_outlined),
+              title: Text('Umbenennen …'),
+            ),
+          ),
+          PopupMenuItem(
+            value: 'delete',
+            child: ListTile(
+              leading: Icon(Icons.delete_outline),
+              title: Text('Aufnahme löschen …'),
+            ),
+          ),
+        ],
+      );
+
+  Future<void> _rename(BuildContext context, WidgetRef ref) async {
+    final controller = TextEditingController(text: recording.title);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('rename-recording'),
+        title: const Text('Aufnahme umbenennen'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: const Key('rename-recording-name'),
+              controller: controller,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Name',
+                hintText: 'z. B. Vorlesung 3 — Halbleiter',
+              ),
+              onSubmitted: (v) => Navigator.of(dialogContext).pop(v),
+            ),
+            const SizedBox(height: 12),
+            // Der Satz nimmt eine naheliegende Sorge vorweg: Wer schon einmal
+            // Dateien über den Namen verloren hat, benennt sonst lieber nicht um.
+            Text(
+              'Der Name ist nur die Beschriftung. Aufnahmedateien, Transkript, '
+              'Suche und der Sprung zur Originalstelle bleiben unberührt.',
+              style: Theme.of(dialogContext).textTheme.bodySmall,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            key: const Key('rename-recording-save'),
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            child: const Text('Umbenennen'),
+          ),
+        ],
+      ),
+    );
+    // Abbrechen liefert `null`, ein geleertes Feld den leeren String — das ist
+    // nicht dasselbe: Ersteres ändert nichts, Letzteres setzt auf den
+    // Vorgabenamen zurück.
+    if (name == null) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await ref.read(renameRecordingProvider)(recording, name);
+    ref.invalidate(recordingsProvider(recording.projectId));
+
+    messenger.showSnackBar(SnackBar(
+      content: Text(result.fold(
+        (r) => name.trim().isEmpty
+            ? 'Leerer Name — die Aufnahme heißt wieder „${r.title}".'
+            : 'Umbenannt in „${r.title}".',
+        (e) => 'Umbenennen fehlgeschlagen: ${e.userMessage}',
+      )),
+    ));
+  }
+
+  /// Fragt **mit Zahlen** nach und verspricht nur, was eingelöst wird.
+  ///
+  /// Wie beim Projekt-Löschen (M7) — eine Ebene tiefer und mit einem Zusatz,
+  /// den es dort nicht gibt: Läuft gerade eine Transkription, wird das gesagt.
+  /// Der Lauf nimmt keinen Schaden (die Fremdschlüssel verhindern, dass
+  /// gelöschte Segmente wieder auftauchen), aber ein „Fehler"-Eintrag in der
+  /// Laufbilanz wäre sonst rätselhaft.
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final eraser = ref.read(recordingEraserProvider);
+    final running = ref.read(transcriptionRunProvider) is TranscriptionRunning;
+
+    final previewResult = await eraser.preview(recording.id);
+    if (!context.mounted) return;
+    final preview = previewResult.valueOrNull;
+    if (preview == null) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(previewResult.fold(
+          (_) => 'Unbekannter Fehler',
+          (e) => e.userMessage,
+        )),
+      ));
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('delete-recording-confirm'),
+        title: Text('„${preview.title}" löschen?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Entfernt wird: ${preview.segments} '
+                '${preview.segments == 1 ? 'Segment' : 'Segmente'}, '
+                '${preview.sentences} Transkriptsätze'
+                '${preview.hasSummary ? ', die Zusammenfassung samt Belegen' : ''} '
+                'und ${preview.audioFiles} '
+                '${preview.audioFiles == 1 ? 'Audiodatei' : 'Audiodateien'} '
+                '(${_mb(preview.audioBytes)}).'),
+            const SizedBox(height: 12),
+            const Text(
+              'Damit ist diese Aufnahme IM PROGRAMM gelöscht: Datenbank, '
+              'Suchindizes und die Audiodateien. Andere Aufnahmen des Projekts '
+              'bleiben unberührt. Bereits exportierte Dateien bleiben liegen — '
+              'die gehören dir und weiß EchoNote nicht mehr zu finden.',
+            ),
+            if (running) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Gerade läuft eine Transkription. Sie läuft weiter; steckt '
+                'diese Aufnahme darin, zählt sie am Ende als Fehler — das ist '
+                'dann kein Defekt, sondern die gelöschte Aufnahme.',
+                key: const Key('delete-recording-running-hint'),
+                style: Theme.of(dialogContext).textTheme.bodySmall,
+              ),
+            ],
+            const SizedBox(height: 12),
+            const Text('Das lässt sich nicht rückgängig machen.'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            key: const Key('delete-recording-confirm-yes'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Endgültig löschen'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    final report = await eraser.erase(recording.id);
+    ref.invalidate(recordingsProvider(recording.projectId));
+
+    messenger.showSnackBar(SnackBar(
+      content: Text(report.fold(
+        (r) => r.complete
+            ? 'Gelöscht: ${r.segments} Segmente, ${r.sentences} Sätze, '
+                '${r.audioFilesDeleted} Audiodateien.'
+            : 'Datenbank gelöscht, aber ${r.audioFilesFailed.length} '
+                'Datei(en) ließen sich nicht entfernen: '
+                '${r.audioFilesFailed.first} …',
+        (e) => 'Löschen fehlgeschlagen: ${e.userMessage}',
+      )),
+      duration: const Duration(seconds: 8),
+    ));
   }
 }
 
@@ -315,8 +514,8 @@ class _ProjectMenu extends ConsumerWidget {
       duration: const Duration(seconds: 8),
     ));
   }
-
-  String _mb(int bytes) => bytes < 1024 * 1024
-      ? '${(bytes / 1024).round()} KB'
-      : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
+
+String _mb(int bytes) => bytes < 1024 * 1024
+    ? '${(bytes / 1024).round()} KB'
+    : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';

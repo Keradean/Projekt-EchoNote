@@ -23,15 +23,16 @@ genau einer Stelle wird ein vom Betriebssystem gelieferter Pfad an `/` zerlegt
 | Bereich | Aufwand Windows | Risiko | Grenze schon vorhanden? |
 |---|---|---|---|
 | Crash-sicheres Schreibmodell (Scratch/fsync/Rollover) | keiner | — | ja, sauber |
+| SQLite/FTS5-Bereitstellung | **erledigt** (siehe Nachtrag) | — | — |
 | Mikrofon-Eingang | mittel | mittel | **ja** (`PcmSource`) |
 | Opus-Encoding + Opus→WAV für Whisper | klein | klein | teilweise (`OpusEncoder` ja, Whisper-Decode nein) |
 | Modell-Runtimes (whisper.cpp/llama.cpp) | mittel | mittel | nein — Pfade und Flags fest verdrahtet |
-| GPU (CUDA) auf dem Schulrechner | mittel | **hoch** (Invariante 1 gilt anders) | nein |
+| GPU (CUDA) auf dem Schulrechner | mittel | **hoch — offen (O2)**: Invariante 1 dort nicht messbar | nein |
+| GBNF-Erzwingung unter Windows/CUDA | ? | **höchstes — offen (O1)**, betrifft das No-Halluzinations-Prinzip | ja (`LlamaRunner`), aber ungeprüft |
 | Pfade/Speicherorte/`HOME` | klein | **hoch** (still falsch statt laut kaputt) | nein |
 | Flutter-Windows-Target | klein | klein | — |
 | Wiedergabe (media_kit/libmpv) | klein | klein | ja (Paketwechsel) |
-| SQLite/FTS5-Bereitstellung | klein | mittel | nein |
-| Speichermessung (`/proc`) | klein | klein (degradiert sauber) | ja (`null`-Rückgabe) |
+| Speichermessung (`/proc`) | klein | **offen (O2)** — ohne Ersatz kein Nachweis | ja (`null`-Rückgabe) |
 
 ---
 
@@ -160,7 +161,13 @@ nicht nur den Aufruf, sondern eine **Invariante**.
 | `packages/transcription/lib/src/whisper_runner.dart:30` | `ffmpegPath = 'ffmpeg'` — **wird von der DI nie gesetzt** |
 | `packages/model_manager/lib/src/process_memory.dart:26` | `/proc/self/status` (VmRSS/VmHWM) — Linux-only |
 
-**Kann der Windows-Build CUDA nutzen?** Nach den Projekt-Releases beider Runtimes: ja —
+**Kann der Windows-Build CUDA nutzen? — und die Frage, die davor steht.** Bevor CUDA
+überhaupt interessiert, muss geklärt sein, ob die **GBNF-Grammatik** im Windows-Build (und
+insbesondere im CUDA-Sampling-Pfad) genauso erzwungen wird wie hier. Das ist Sperre O1;
+alles Folgende ist nachrangig, weil ein schnelles Modell ohne erzwungene Struktur für dieses
+Projekt wertlos ist.
+
+Nach den Projekt-Releases beider Runtimes: ja —
 llama.cpp und whisper.cpp veröffentlichen Windows-x64-Binärpakete auch in CUDA-Varianten
 (zusätzlich zu den CPU-Paketen), plus die passenden CUDA-Runtime-DLLs. **Vor dem Bau zu
 prüfen** (Versionsstand, Treiber-/CUDA-Version auf dem Schulrechner, ob die GBNF-Option in
@@ -173,12 +180,15 @@ CLAUDE.md). Zwei Unterschiede im Verhalten sind schon jetzt absehbar:
   `--no-gpu` abgeschaltet. Das heißt: Ein versehentlich ausgeliefertes CUDA-Binary würde
   ohne Codeänderung GPU laufen — für Messungen (FLOOR-Treue) ein echtes Problem.
 
-**Und die Invariante:** Mit GPU verschiebt sich der Engpass von RAM auf **VRAM**. Ein
-7B-Q4-Modell (~4,7 GB Gewichte) und Whisper `large-v3-turbo` sind auf einer 8-GB-Karte
-ebenfalls nicht koresident — die Regel „sequenziell laden" gilt weiter, nur mit anderer
-Zahl und anderer Messgröße. `readMemory()` liefert unter Windows schlicht `null`
-(`process_memory.dart:27-28`) — sauber degradiert, aber der **Nachweis** fehlt dann. Ohne
-Messung ist Invariante 1 auf Windows eine Behauptung.
+**Und die Invariante — das ist die offene Sperre O2, nicht eine Randnotiz:** Mit GPU
+verschiebt sich der Engpass von RAM auf **VRAM**. Ein 7B-Q4-Modell (~4,7 GB Gewichte) und
+Whisper `large-v3-turbo` sind auf einer 8-GB-Karte ebenfalls nicht koresident — die Regel
+„sequenziell laden" gilt weiter, nur mit anderer Zahl und anderer Messgröße.
+`readMemory()` liefert unter Windows schlicht `null` (`process_memory.dart:27-28`) — sauber
+degradiert, aber der **Nachweis** fehlt dann. Zusammen mit dem selbsttätigen GPU-Gebrauch
+eines CUDA-Whisper-Builds heißt das: Auf Windows ist derzeit weder messbar, wie viel
+Speicher belegt wird, noch sichergestellt, **worauf** gerechnet wird. Invariante 1 wäre dort
+eine Behauptung. Siehe O2 am Ende des Dokuments; **vor** dem Windows-Build zu beantworten.
 
 ### 2.4 Optionen für die Aufruf-Grenze
 
@@ -261,7 +271,7 @@ kein Gegenstück — Schreibschutz wird dort über ACLs gesetzt; der Test müsst
 
 | Ort | Bewertung |
 |---|---|
-| `packages/audio_engine/lib/src/segment_writer.dart:279` | **Bricht still.** `path.split('/')` auf einem `listSync()`-Pfad; siehe 1.3 |
+| `packages/audio_engine/lib/src/segment_writer.dart` (früher `:279`) | **Brach still** — `path.split('/')` auf einem `listSync()`-Pfad; siehe 1.3. *Behoben, siehe Nachtrag* |
 | `apps/desktop/lib/di.dart:150` | `dir.path.split(Platform.pathSeparator).last` — **korrekt**, so muss es aussehen |
 | `packages/audio_engine/lib/src/segment_writer.dart:53-57` | Pfad-**Bau** mit `/` — funktioniert, erzeugt aber die gemischten Trenner, über die `:279` stolpert |
 
@@ -273,16 +283,16 @@ PCM-Strom wird von **uns** geschrieben, ffmpeg hält keinen Container-Zustand. E
 der Grund, warum das Scratch-Modell auch auf Windows PCM bleiben muss — ein hart beendeter
 Opus-Muxer wäre beschädigt.
 
-**e) SQLite-Bereitstellung**
+**e) SQLite-Bereitstellung** — *inzwischen erledigt, siehe Nachtrag am Ende*
 
-`apps/desktop/lib/di.dart:40` öffnet `NativeDatabase(File(...))`. Unter Linux lädt drift die
+`apps/desktop/lib/di.dart:40` öffnet `NativeDatabase(File(...))`. Unter Linux lud drift die
 **System**-`libsqlite3`. Unter Windows gibt es keine — ohne `sqlite3_flutter_libs` (oder
-eine mitgelieferte `sqlite3.dll`) startet die App nicht. Zusätzlich verlangt das Schema
+eine mitgelieferte `sqlite3.dll`) startete die App nicht. Zusätzlich verlangt das Schema
 Fähigkeiten, die nicht jede Bibliothek mitbringt:
 `packages/database/lib/echonote_database.dart:293-298` braucht **FTS5**, und der
 `trigram`-Tokenizer setzt **SQLite ≥ 3.34** voraus. Die gebündelte Variante erfüllt beides
 und hat einen unterschätzten Nebeneffekt: Sie macht das Suchverhalten
-**plattformunabhängig** — heute hängt es an der zufälligen System-SQLite-Version.
+**plattformunabhängig** — vorher hing es an der zufälligen System-SQLite-Version.
 
 **f) Speichermessung**
 
@@ -401,11 +411,13 @@ Vorschlag: `RuntimeProfile` (Wertobjekt in `common` oder `domain`) mit `ffmpegPa
 DI reicht es durch, die Runner lesen daraus. **Nutzen auf Linux sofort:** ein mitgeliefertes
 ffmpeg oder ein anderer Build ist dann eine Zeile, keine Suche.
 
-### E2 — Pfade nie als Strings zerlegen
+### E2 — Pfade nie als Strings zerlegen *(die eine kaputte Stelle ist behoben)*
 
-`p.basename()`/`p.join()` statt `split('/')`. Die eine kaputte Stelle ist
-`segment_writer.dart:279`; die Regel ist wichtiger als die Stelle. `di.dart:150` zeigt, wie
-es aussehen soll.
+`p.basename()`/`p.join()` statt `split('/')`, und wo eine Zahl aus einem Namen kommt, ein
+**verankertes** Muster statt „alle Ziffern einsammeln". Die Regel ist wichtiger als die
+Stelle: `di.dart:150` zeigt, wie es aussehen soll. Der Fund in `segment_writer.dart` ist
+erledigt (Nachtrag), aber die nächste Gelegenheit kommt bestimmt — Pfade sehen nur wie
+Strings aus.
 
 ### E3 — Der Speicherort kommt aus einer Funktion, nicht aus `HOME`
 
@@ -430,13 +442,90 @@ Aufrufer davon erfährt. Kein zweiter Ort im Code darf `HOME` lesen.
 - **`PcmSource` / `OpusEncoder` / `WhisperRunner` / `LlamaRunner`.** Die Grenzen existieren
   bereits und sitzen richtig. Windows fügt Implementierungen hinzu, es ändert keine Verträge.
 
-## Was diese Sondierung nicht geklärt hat
+## Offene Fragen — nach Gewicht, nicht nach Reihenfolge des Auffallens
 
-- Ob die Windows-CUDA-Builds beider Runtimes **die GBNF-Option** in derselben Revision
-  korrekt unterstützen (auf Linux ist `-j`/`-jf` in unserer Revision defekt).
-- Ob ffmpeg einen brauchbaren WASAPI-**Input** hat, oder ob `dshow` der einzige Weg bleibt.
-- Wie sich `fsync` im Sekundentakt unter Windows mit aktivem Defender verhält
-  (Durchsatz/Latenz) — der 2-h-Dauerlauf müsste dort wiederholt werden.
-- Wie die ~9,5 GB Modelle auf einem Schulrechner ausgeliefert und aktualisiert werden.
-  Das ist ein Auslieferungs-, kein Portierungsthema — aber es entscheidet mit darüber, ob
-  die Windows-Version je benutzt wird.
+Die ersten beiden sind **Sperren**: Sie müssen beantwortet sein, *bevor* ein Windows-Build
+als brauchbar gilt. Sie betreffen nicht Bequemlichkeit, sondern die beiden Zusagen, mit
+denen dieses Programm steht und fällt.
+
+### O1 (SPERRE, zuerst prüfen) — Verhält sich GBNF im Windows-Build gleich?
+
+**Warum das vor allem anderen kommt:** Die Grammatik ist nicht eine von mehreren
+Absicherungen gegen Halluzination, sie ist **die strukturelle Erzwingung** des ersten
+nicht verhandelbaren Prinzips. Ohne sie wäre „jede Aussage trägt eine Quelle" eine Bitte an
+das Modell; mit ihr ist eine Ausgabe ohne Quellenangabe syntaktisch unmöglich
+(`packages/ai_engine/lib/src/llama_runner.dart:6-10, 62`). Das Grounding-Tor prüft danach
+zwar weiter und verwirft Unbelegtes — aber es prüft dann eine Ausgabe, die schon strukturell
+nicht mehr das ist, wogegen geprüft wurde.
+
+Der Verdacht ist nicht theoretisch: In **unserer** Linux-Revision ist der Schema-Weg
+(`-j`/`-jf`) defekt — „Failed to initialize samplers" bei *jedem* Schema —, weshalb die
+Grammatik direkt als GBNF geschrieben wird. Eine Funktion, die in einer Revision kaputt ist,
+kann in einer anderen anders kaputt sein.
+
+**Zu prüfen, in dieser Reihenfolge:** (1) Nimmt der Windows-Build `--grammar-file`
+überhaupt an? (2) Erzwingt er sie auch unter CUDA — GPU-Sampling ist ein anderer Codepfad
+als CPU-Sampling? (3) Kommt bei identischem Prompt und `--temp 0` dieselbe Struktur heraus?
+Prüfmittel existiert bereits: `packages/domain/test/real_grounding_harness.dart` läuft gegen
+echte Modellausgabe samt adversarialer Injektion. **Bevor irgendetwas anderes an der
+Windows-Version gemessen wird, läuft dieser Harness dort durch.** Fällt (1) oder (2) negativ
+aus, ist die Zusammenfassung auf Windows nicht auslieferbar — unabhängig davon, wie gut der
+Rest portiert ist.
+
+### O2 (SPERRE) — Wie wird die Nicht-Koresidenz auf Windows *bewiesen*?
+
+Invariante 1 (sequenzielles Laden) ist auf Linux **gemessen**: Whisper 1804 MB, 7B 7547 MB
+via `VmHWM` aus `/proc` (`packages/model_manager/lib/src/process_memory.dart:26`). Auf
+Windows entfällt genau dieser Beweis, und zwar doppelt:
+
+1. **`readMemory()` liefert `null`** (`:27-28`). Die App läuft weiter — aber die Aussage
+   „beide Modelle waren nie gleichzeitig geladen" ist dann unbelegt. Eine Invariante, die
+   man nicht messen kann, ist eine Hoffnung.
+2. **Ein CUDA-Whisper-Build nimmt die GPU von selbst** (abschaltbar über `--no-gpu`,
+   `whisper_runner.dart:100-118` übergibt heute *keine* GPU-Option, weder an noch aus).
+   Wer auf so einem Build misst, misst unbemerkt GPU-Tempo und GPU-Speicher — und bekommt
+   Zahlen, die weder den FLOOR beschreiben noch den Zielrechner ehrlich abbilden.
+
+Beides zusammen heißt: Auf Windows ist derzeit **weder** der Speicherverbrauch messbar
+**noch** sichergestellt, worauf überhaupt gerechnet wird. Zu klären ist deshalb, bevor
+gebaut wird: Welche Größe tritt an die Stelle von `VmHWM`
+(`GetProcessMemoryInfo`/`PeakWorkingSetSize` über FFI? `nvidia-smi` für VRAM?), und wie wird
+der Beschleuniger im Messmodus **erzwungen abgeschaltet** statt nur nicht eingeschaltet
+(vgl. E4, Profil `cpu-floor`). Ohne Antwort darauf ist die Windows-Version nicht
+abnehmbar — sie wäre nur nicht widerlegt.
+
+### O3 — Hat ffmpeg einen brauchbaren WASAPI-**Input**?
+
+Sonst bleibt `dshow` der einzige Weg (Abschnitt 1.4). Kein Sperrgrund: `dshow` genügt,
+kostet aber eine Geräteliste in den Einstellungen.
+
+### O4 — `fsync` im Sekundentakt unter Windows mit aktivem Defender
+
+Durchsatz und Latenz des Scratch-Schreibens sind dort nicht gemessen. Der 2-h-Dauerlauf
+(`packages/audio_engine/test/endurance_harness.dart`) müsste auf Windows wiederholt werden.
+Risiko für die Aufnahme, aber erst nach O1/O2 zu klären.
+
+### O5 — Auslieferung der ~9,5 GB Modelle auf einen Schulrechner
+
+Auslieferungs-, kein Portierungsthema — entscheidet aber mit darüber, ob die
+Windows-Version je benutzt wird.
+
+## Nachtrag (31.07.2026): was aus dieser Sondierung sofort erledigt wurde
+
+Zwei Punkte waren keine Windows-Themen, sondern Linux-Gegenwart:
+
+- **`segment_writer.dart` — Segmentnummer aus dem Scratch-Pfad.** Behoben: verankertes
+  Muster (`seg_(\d+)\.pcm$`) auf `p.basename(path)`, Funktion öffentlich, damit Tests die
+  echte Logik prüfen. Mutationsprobe an der alten Fassung: aus
+  `C:\…\rec-1753999000\.scratch\seg_0009.pcm` wurde die Segmentnummer **17539990000009**
+  statt 9 — die Wiederherstellung hätte `part_17539990000009.opus` geschrieben. Der Test
+  deckt zusätzlich Ordner mit Leerzeichen, Umlaut, Klammern und Backslash ab (unter Linux
+  erlaubte Zeichen) und schickt sie durch die **echte** Recovery.
+- **`sqlite3_flutter_libs` eingezogen** (`apps/desktop/pubspec.yaml`). Damit bringt die App
+  SQLite selbst mit, statt sich auf die System-Bibliothek zu verlassen. Nachgewiesen an der
+  echten App (`-d linux`): `libsqlite3_flutter_libs_plugin.so` liegt im Bundle,
+  Kompositum-Suche, Umlaut-Faltung und die Lösch-Trigger auf `sentences_fts`/
+  `sentences_trigram` tragen unverändert. **Nebenbefund:** Die Pure-Dart-Tests der Packages
+  (`dart test`) benutzen weiterhin die System-SQLite (hier 3.53.4, FTS5 + trigram
+  vorhanden). App und Package-Tests können also auf verschiedenen SQLite-Versionen laufen —
+  bisher folgenlos, aber beim nächsten tokenizer-nahen Fehler die erste Frage.

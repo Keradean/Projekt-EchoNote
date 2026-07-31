@@ -73,6 +73,10 @@ cd apps/desktop && flutter test integration_test/export_erase_test.dart -d linux
 cd apps/desktop && flutter test integration_test/recording_test.dart -d linux
 # M9: starten, während des Laufs die Seite wechseln, zurückkommen (echtes whisper.cpp, ~20 s)
 cd apps/desktop && flutter test integration_test/transcription_run_test.dart -d linux
+# M11a: umbenennen, App neu aufbauen, Name ist noch da (schnell, ohne Modelle)
+cd apps/desktop && flutter test integration_test/rename_recording_test.dart -d linux
+# M11b: eine von zwei Aufnahmen löschen — DB, beide Indizes, Datei und Ordner
+cd apps/desktop && flutter test integration_test/delete_recording_test.dart -d linux
 ```
 
 ⚠️ **`pumpAndSettle` ist während eines Transkriptionslaufs unbrauchbar** — der
@@ -182,7 +186,20 @@ Wiederherstellung über alle Aufnahmeordner, Real-Lauf am echten Mikrofon) ·
 **M9 Lauf-Indikator + Diagnose-Panel ✅** (aus dem echten Gebrauch, siehe
 `docs/BEFUND-transkript-anzeige.md`) · **M10 Auto-Transkription nach der Aufnahme ✅**
 (Frist mit „Später", Durchgänge statt eines Durchlaufs — mehrere Aufnahmen reihen sich
-in **einen** Lauf ein).
+in **einen** Lauf ein) · **M11 Aufnahmen verwalten**: (a) Umbenennen ✅,
+(b) Löschen ✅, (c) Verschieben ⏳.
+
+**Anzeigename ≠ Speicherort.** `recording.title` ist Beschriftung, `recording.id` ist der
+Ordner (`audioDirFor`). Umbenennen fasst **keine Datei** an; Segmentpfade und `audio_ref`
+bleiben unberührt. Wer beides koppelt, macht jeden Tippfehler zum Datenverlust.
+Feldweise Änderungen laufen über `Recording.copyWith` — `upsert` schreibt die **ganze**
+Zeile, ein vergessenes Feld wäre gelöscht, nicht unverändert.
+
+**Löschen wird geerbt, nicht nachgebaut.** `RecordingRepository.delete` ist ein nacktes
+`DELETE`; Kaskade und FTS-Trigger aus M5.5 tragen den Rest. Die Fremdschlüssel sind dabei
+nicht nur Integrität, sondern **Schutz vor Wiederauferstehung**: Ein laufender
+Transkriptionslauf schreibt Segmentzustände per `insertOnConflictUpdate` zurück und legte
+eine gerade gelöschte Zeile ohne `PRAGMA foreign_keys = ON` wieder an — als Waise.
 
 **v1 ist damit feature-komplett.** Was aussteht, ist **Abnahme, keine Programmierung**:
 ein echter Mic-Lauf über 20–30 min (Backlog-Restrisiko) und die Eigennutzung als

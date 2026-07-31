@@ -96,7 +96,7 @@ final startRecordingProvider =
     final recording = Recording(
       id: RecordingId('rec-${now.microsecondsSinceEpoch}'),
       projectId: project,
-      title: 'Aufnahme vom ${_dateLabel(now)}',
+      title: defaultRecordingTitle(now),
       startedAt: now,
       status: RecordingStatus.recording,
     );
@@ -107,18 +107,50 @@ final startRecordingProvider =
 });
 
 /// Schließt die Aufnahme ab: Dauer und Endzeit festhalten.
+///
+/// Über `copyWith`, nicht durch Neubau: `upsert` schreibt die **ganze** Zeile,
+/// ein hier vergessenes Feld wäre also gelöscht statt unverändert.
 final finishRecordingProvider =
     Provider<Future<Result<void>> Function(Recording, int)>((ref) {
   final repo = ref.watch(recordingRepositoryProvider);
-  return (recording, durationMs) => repo.upsert(Recording(
-        id: recording.id,
-        projectId: recording.projectId,
-        title: recording.title,
-        startedAt: recording.startedAt,
+  return (recording, durationMs) => repo.upsert(recording.copyWith(
         endedAt: DateTime.now(),
         durationMs: durationMs,
         status: RecordingStatus.done,
       ));
+});
+
+/// Der Vorgabename einer Aufnahme.
+///
+/// An **einer** Stelle, weil er zweimal gebraucht wird: beim Anlegen und als
+/// Rückfall, wenn jemand den Namen leer lässt. Zwei Fassungen desselben Formats
+/// liefen unweigerlich auseinander, und der Nutzer sähe zwei Sorten Namen für
+/// dieselbe Sache.
+String defaultRecordingTitle(DateTime startedAt) =>
+    'Aufnahme vom ${_dateLabel(startedAt)}';
+
+/// Benennt eine Aufnahme um — **nur die Anzeige**.
+///
+/// Ausdrücklich nicht angefasst: der Ordner `audioDirFor(id)`, die Dateipfade
+/// der Segmente und die `audio_ref`-Verweise. Der Name ist Beschriftung, die ID
+/// ist der Speicherort; wer beides koppelt, macht jeden Tippfehler zu einem
+/// Datenverlust.
+///
+/// Ein leerer Name wird nicht gespeichert, sondern durch den Vorgabenamen
+/// ersetzt: Eine namenlose Zeile in der Liste wäre für den Nutzer nicht mehr
+/// auseinanderzuhalten — und `title` ist in der Datenbank `NOT NULL`.
+final renameRecordingProvider =
+    Provider<Future<Result<Recording>> Function(Recording, String)>((ref) {
+  final repo = ref.watch(recordingRepositoryProvider);
+  return (recording, name) async {
+    final trimmed = name.trim();
+    final renamed = recording.copyWith(
+      title: trimmed.isEmpty ? defaultRecordingTitle(recording.startedAt) : trimmed,
+    );
+    final saved = await repo.upsert(renamed);
+    if (saved case Err(:final error)) return Err(error);
+    return Ok(renamed);
+  };
 });
 
 /// Stellt beim Start liegengebliebene Aufnahmen wieder her (Invariante 3).
@@ -296,6 +328,21 @@ final projectEraserProvider = Provider<ProjectEraser>((ref) =>
       transcripts: ref.watch(transcriptRepositoryProvider),
       summaries: ref.watch(summaryRepositoryProvider),
     ));
+
+/// Löschen **einer** Aufnahme (5.2) — derselbe Weg wie beim Projekt.
+///
+/// Der Ordner der Aufnahme kommt aus der Konfiguration, nicht aus dem
+/// Export-Package: Wo Daten liegen, entscheidet genau eine Stelle.
+final recordingEraserProvider = Provider<RecordingEraser>((ref) {
+  final config = ref.watch(configProvider);
+  return LocalRecordingEraser(
+    recordings: ref.watch(recordingRepositoryProvider),
+    segments: ref.watch(segmentRepositoryProvider),
+    transcripts: ref.watch(transcriptRepositoryProvider),
+    summaries: ref.watch(summaryRepositoryProvider),
+    audioDirOf: config.audioDirFor,
+  );
+});
 
 final projectsProvider = FutureProvider<List<Project>>((ref) async =>
     (await ref.watch(projectRepositoryProvider).all())

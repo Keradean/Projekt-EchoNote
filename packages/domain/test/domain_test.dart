@@ -22,6 +22,52 @@ void main() {
     expect(policy.isUncertain(0.95), isFalse);
   });
 
+  group('Recording.copyWith', () {
+    final voll = Recording(
+      id: const RecordingId('rec-1'),
+      projectId: const ProjectId('p1'),
+      title: 'Aufnahme vom 30.07.2026, 22:56',
+      startedAt: DateTime(2026, 7, 30, 22, 56),
+      endedAt: DateTime(2026, 7, 30, 23, 5),
+      durationMs: 539000,
+      status: RecordingStatus.done,
+      sampleRate: 16000,
+      channels: 1,
+    );
+
+    test('ändert genau ein Feld und lässt ALLE anderen unangetastet', () {
+      // Der Grund für diesen Test: `upsert` schreibt die ganze Zeile. Ein Feld,
+      // das beim Umbenennen verlorengeht, ist nicht „nicht geändert", sondern
+      // **gelöscht** — und zwar still.
+      final umbenannt = voll.copyWith(title: 'Vorlesung 3 — Halbleiter');
+
+      expect(umbenannt.title, 'Vorlesung 3 — Halbleiter');
+      expect(umbenannt.id, voll.id, reason: 'die ID ist der Speicherort');
+      expect(umbenannt.projectId, voll.projectId);
+      expect(umbenannt.startedAt, voll.startedAt);
+      expect(umbenannt.endedAt, voll.endedAt);
+      expect(umbenannt.durationMs, voll.durationMs);
+      expect(umbenannt.status, voll.status);
+      expect(umbenannt.sampleRate, voll.sampleRate);
+      expect(umbenannt.channels, voll.channels);
+    });
+
+    test('die ID lässt sich nicht ändern', () {
+      // Kein Parameter dafür — der Ordnername hängt daran (`audioDirFor`).
+      // Dieser Test hält die Absicht fest, damit sie beim nächsten Erweitern
+      // nicht versehentlich aufgeweicht wird.
+      expect(voll.copyWith(projectId: const ProjectId('p2')).id, voll.id);
+    });
+
+    test('Verschieben ändert nur die Projektzuordnung (Vorgriff auf 5.3)', () {
+      final verschoben = voll.copyWith(projectId: const ProjectId('p2'));
+      expect(verschoben.projectId.value, 'p2');
+      expect(verschoben.id, voll.id);
+      expect(verschoben.startedAt, voll.startedAt);
+      expect(verschoben.durationMs, voll.durationMs);
+    });
+  });
+
   test('Entitäten tragen Nachvollziehbarkeit (audioRef)', () {
     const ref = AudioRef(segmentId: SegmentId('s1'), offsetMs: 1200);
     final sentence = TranscriptSentence(

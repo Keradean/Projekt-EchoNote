@@ -9,6 +9,12 @@ dependencies:
   flutter:
     sdk: flutter
   drift: ^2.20.0
+  # Bringt SQLite selbst mit, statt sich auf die System-Bibliothek zu
+  # verlassen: Das Schema braucht FTS5 und den trigram-Tokenizer (SQLite >= 3.34),
+  # und die Suchergebnisse sollen nicht davon abhaengen, welche Version die
+  # jeweilige Maschine zufaellig installiert hat. Auf Windows gibt es ohnehin
+  # keine System-SQLite.
+  sqlite3_flutter_libs: ^0.5.24
   media_kit: ^1.1.10
   media_kit_libs_linux: ^1.1.3
   flutter_riverpod: ^2.6.0

@@ -590,6 +590,26 @@ class DriftRecordingRepository implements dom.RecordingRepository {
     }
   }
 
+  /// Ein nacktes `DELETE` — mit Absicht.
+  ///
+  /// Alles Weitere leistet die Datenbank: `ON DELETE CASCADE` räumt Segmente,
+  /// Sätze, Zusammenfassung und Belegkette ab, die Trigger aus M5.5 verlängern
+  /// den Cascade bis in `sentences_fts` und `sentences_trigram`. Ein
+  /// nachgebauter Löschpfad in Dart wäre die Stelle, an der eines Tages ein
+  /// neuer Index vergessen würde.
+  ///
+  /// Wirkt nur bei `PRAGMA foreign_keys = ON` (steht in `beforeOpen`).
+  @override
+  Future<dom.Result<void>> delete(dom.RecordingId id) async {
+    try {
+      await (_db.delete(_db.recordings)..where((t) => t.id.equals(id.value)))
+          .go();
+      return const dom.Ok(null);
+    } catch (e) {
+      return _dbErr(e);
+    }
+  }
+
   dom.Recording _toRec(Recording r) => dom.Recording(
         id: dom.RecordingId(r.id),
         projectId: dom.ProjectId(r.projectId),

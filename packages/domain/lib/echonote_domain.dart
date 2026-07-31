@@ -82,13 +82,56 @@ final class Recording {
 
   final RecordingId id;
   final ProjectId projectId;
+
+  /// **Reine Anzeige.** Der Titel benennt die Aufnahme für Menschen; er hat
+  /// nichts mit dem Speicherort zu tun.
+  ///
+  /// Die Trennung ist strikt und nicht verhandelbar: Der Ordner heißt nach der
+  /// [id] (`audioDirFor`), die Segmente tragen absolute Pfade, und `audio_ref`
+  /// verweist auf Segmente — nicht auf Namen. Umbenennen darf deshalb **keine**
+  /// Datei anfassen. Täte es das, hinge an jedem Tippfehler im Namen die
+  /// Auffindbarkeit des Audios.
   final String title;
+
   final DateTime startedAt;
   final DateTime? endedAt;
   final int durationMs;
   final RecordingStatus status;
   final int sampleRate;
   final int channels;
+
+  /// Ändert einzelne Felder und übernimmt **alle übrigen unverändert**.
+  ///
+  /// Der Grund ist ein konkreter Fehler, den es sonst gäbe: Umbenennen und
+  /// Verschieben ändern je ein Feld, mussten die Entität bisher aber von Hand
+  /// neu zusammensetzen (so noch in `finishRecordingProvider`). Wer dabei ein
+  /// Feld vergisst — oder wer später eine Spalte hinzufügt und die Aufrufstelle
+  /// übersieht — löscht es still: `upsert` schreibt die **ganze** Zeile.
+  ///
+  /// `endedAt` lässt sich hier bewusst nicht auf `null` zurücksetzen. Eine
+  /// beendete Aufnahme wird nicht wieder unbeendet; ein Sentinel-Wert für einen
+  /// Fall, den es nicht gibt, wäre nur eine weitere Fehlerquelle.
+  Recording copyWith({
+    ProjectId? projectId,
+    String? title,
+    DateTime? startedAt,
+    DateTime? endedAt,
+    int? durationMs,
+    RecordingStatus? status,
+    int? sampleRate,
+    int? channels,
+  }) =>
+      Recording(
+        id: id,
+        projectId: projectId ?? this.projectId,
+        title: title ?? this.title,
+        startedAt: startedAt ?? this.startedAt,
+        endedAt: endedAt ?? this.endedAt,
+        durationMs: durationMs ?? this.durationMs,
+        status: status ?? this.status,
+        sampleRate: sampleRate ?? this.sampleRate,
+        channels: channels ?? this.channels,
+      );
 }
 
 final class Segment {
@@ -376,6 +419,70 @@ abstract interface class ProjectEraser {
   Future<Result<EraseReport>> erase(ProjectId project);
 }
 
+/// Was das Löschen **einer** Aufnahme kostet.
+///
+/// Eigene Typen statt `ErasePreview` mitzubenutzen: Dort zählt „Aufnahmen", hier
+/// zählen Segmente und ob eine Zusammenfassung daranhängt. Ein gemeinsamer Typ
+/// zwänge einen der beiden Fälle, sich mit den Zahlen des anderen zu
+/// beschreiben — und die Bestätigung nennt Zahlen, sie muss also genau sein.
+final class RecordingErasePreview {
+  const RecordingErasePreview({
+    required this.title,
+    required this.segments,
+    required this.sentences,
+    required this.hasSummary,
+    required this.audioFiles,
+    required this.audioBytes,
+  });
+
+  final String title;
+  final int segments;
+  final int sentences;
+
+  /// Hängt eine Zusammenfassung daran, fällt ihre **ganze Belegkette** mit:
+  /// Aussagen, Quellen, verworfene Aussagen, Fehlstellen.
+  final bool hasSummary;
+
+  final int audioFiles;
+  final int audioBytes;
+}
+
+final class RecordingEraseReport {
+  const RecordingEraseReport({
+    required this.segments,
+    required this.sentences,
+    required this.summaries,
+    required this.audioFilesDeleted,
+    this.audioFilesFailed = const [],
+  });
+
+  final int segments;
+  final int sentences;
+  final int summaries;
+  final int audioFilesDeleted;
+
+  /// Dateien, die **nicht** entfernt werden konnten. Nicht leer heißt: Auf der
+  /// Platte liegt noch etwas — und der Datensatz bleibt stehen, damit der
+  /// Nutzer es sieht und wiederholen kann.
+  final List<String> audioFilesFailed;
+
+  bool get complete => audioFilesFailed.isEmpty;
+}
+
+/// Löscht **eine Aufnahme** im Programm.
+///
+/// Derselbe Weg wie beim Projekt, eine Ebene tiefer: Die Datenlogik leistet die
+/// Datenbank (Fremdschlüssel mit `CASCADE` über Segmente, Sätze, Zusammenfassung
+/// samt Belegkette; Trigger bis in **beide** Suchindizes, M5.5). Hier kommt nur
+/// dazu, was die Datenbank nicht kennt: die Dateien.
+///
+/// **Kein zweiter Löschpfad in Dart.** Würde die Kaskade hier nachgebaut, wäre
+/// genau das die Stelle, an der eines Tages ein neuer Index vergessen wird.
+abstract interface class RecordingEraser {
+  Future<Result<RecordingErasePreview>> preview(RecordingId recording);
+  Future<Result<RecordingEraseReport>> erase(RecordingId recording);
+}
+
 abstract interface class ProjectRepository {
   Future<Result<void>> create(Project project);
   Future<Result<Project?>> byId(ProjectId id);
@@ -387,6 +494,11 @@ abstract interface class RecordingRepository {
   Future<Result<void>> upsert(Recording recording);
   Future<Result<Recording?>> byId(RecordingId id);
   Future<Result<List<Recording>>> byProject(ProjectId project);
+
+  /// Entfernt die Aufnahme. Segmente, Sätze, Zusammenfassung und Belegkette
+  /// fallen über die Fremdschlüssel-Kaskade mit, die Suchindizes über die
+  /// Trigger aus M5.5 — hier wird **nichts davon nachgebaut**.
+  Future<Result<void>> delete(RecordingId id);
 }
 
 abstract interface class SegmentRepository {
