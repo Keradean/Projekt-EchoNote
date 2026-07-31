@@ -21,6 +21,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
 
 import 'opus_encoder.dart';
 import 'pcm_source.dart';
@@ -255,7 +256,7 @@ final class RecoveryService {
 
     for (final f in leftovers) {
       final size = await f.length();
-      final index = _indexFromScratchPath(f.path);
+      final index = indexFromScratchPath(f.path);
       if (size == 0) {
         await f.delete().catchError((_) => f);
         continue;
@@ -275,8 +276,26 @@ final class RecoveryService {
   }
 }
 
-int _indexFromScratchPath(String path) {
-  final name = path.split('/').last; // seg_0003.pcm
-  final digits = name.replaceAll(RegExp(r'[^0-9]'), '');
-  return int.tryParse(digits) ?? 0;
+/// Liest die Segmentnummer aus dem Namen einer Scratch-Datei (`seg_0003.pcm`).
+///
+/// Öffentlich, damit Tests die **echte** Logik prüfen und nicht eine Kopie
+/// davon — dieselbe Überlegung wie bei `purgeOrphans` in `database`.
+///
+/// Zwei Dinge, die die frühere Fassung (`path.split('/').last`, dann alle
+/// Nicht-Ziffern entfernen) falsch machte:
+///
+/// 1. Sie zerlegte einen **vom Betriebssystem gelieferten** Pfad an `/`. Unter
+///    Windows kommt er mit `\` — `split('/')` liefert dann den ganzen Pfad.
+/// 2. Sie sammelte die Ziffern aus dem gesamten Namen ein. Kombiniert mit (1)
+///    ergäbe `…\rec-1753…\seg_0003.pcm` die Nummer 17530003, also
+///    `part_17530003.opus`: kein Fehler, keine Ausnahme, nur ein falsches
+///    Segment — und das ausgerechnet in der Wiederherstellung nach einem
+///    Absturz, dem am seltensten geübten Pfad.
+///
+/// Jetzt trägt das **verankerte Muster** die Arbeit: Es greift die Nummer
+/// direkt vor `.pcm` ab, unabhängig davon, was davor steht. `p.basename` bleibt
+/// davor, weil es die Absicht ausdrückt und Pfade nicht als Strings zerlegt.
+int indexFromScratchPath(String path) {
+  final match = RegExp(r'seg_(\d+)\.pcm$').firstMatch(p.basename(path));
+  return match == null ? 0 : int.parse(match.group(1)!);
 }

@@ -27,12 +27,12 @@ class _TranscriptionRunIndicatorState
   /// Die verstrichene Zeit ist die einzige ehrliche Fortschrittsangabe, die es
   /// hier gibt: whisper.cpp meldet innerhalb eines Segments nichts. Ein
   /// Balken, der so tut, als kenne er den Rest, wäre erfunden.
-  void _ensureTicking(bool running) {
-    if (running && _tick == null) {
+  void _ensureTicking(bool ticking) {
+    if (ticking && _tick == null) {
       _tick = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted) setState(() {});
       });
-    } else if (!running && _tick != null) {
+    } else if (!ticking && _tick != null) {
       _tick!.cancel();
       _tick = null;
     }
@@ -47,10 +47,12 @@ class _TranscriptionRunIndicatorState
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(transcriptionRunProvider);
-    _ensureTicking(state is TranscriptionRunning);
+    _ensureTicking(
+        state is TranscriptionRunning || state is TranscriptionScheduled);
 
     return switch (state) {
       TranscriptionIdle() => const SizedBox.shrink(),
+      TranscriptionScheduled(:final startsAt) => _Countdown(startsAt: startsAt),
       TranscriptionRunning(:final startedAt, :final queued) => Tooltip(
           message: 'Transkription läuft seit ${_hms(DateTime.now().difference(startedAt))} '
               '— $queued ${queued == 1 ? 'Segment' : 'Segmente'} in der '
@@ -75,6 +77,42 @@ class _TranscriptionRunIndicatorState
         ),
       TranscriptionFinished() => _FinishedChip(state: state),
     };
+  }
+}
+
+/// Die Frist zwischen Aufnahme-Ende und automatischem Start.
+///
+/// Sie steht in der Leiste und nicht auf der Aufnahmeseite, damit sie den
+/// Seitenwechsel übersteht: Wer nach dem Stoppen sofort weiterblättert, muss
+/// „Später" trotzdem noch erreichen können.
+class _Countdown extends ConsumerWidget {
+  const _Countdown({required this.startsAt});
+  final DateTime startsAt;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final left = startsAt.difference(DateTime.now());
+    final seconds = left.isNegative ? 0 : left.inSeconds + 1;
+
+    return Padding(
+      key: const Key('transcription-scheduled'),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.timer_outlined, size: 18),
+          const SizedBox(width: 6),
+          Text('Transkription startet in $seconds s'),
+          const SizedBox(width: 8),
+          TextButton(
+            key: const Key('postpone-transcription'),
+            onPressed: () =>
+                ref.read(transcriptionRunProvider.notifier).postpone(),
+            child: const Text('Später'),
+          ),
+        ],
+      ),
+    );
   }
 }
 

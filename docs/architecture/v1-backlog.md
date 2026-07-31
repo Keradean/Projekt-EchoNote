@@ -469,9 +469,11 @@ Fertig-Kriterium (DoD)**.
 > - Wiederherstellung: liegengebliebenes Scratch wird beim Start gefunden, der **richtigen**
 >   Aufnahme zugeordnet, leeres Scratch erzeugt keine Geisteraufnahme. ✅
 >
-> **Bewusst nicht automatisch:** Der Stopp startet **keine** Transkription. Sie belegt das
-> Whisper-Modell und dauert auf dem FLOOR — das ist eine Entscheidung des Nutzers, keine
-> Nebenwirkung des Stoppknopfs.
+> **Zunächst bewusst nicht automatisch:** Der Stopp startete **keine** Transkription — sie
+> belegt das Whisper-Modell und dauert auf dem FLOOR. *(Mit M10 umgekehrt: Sie startet
+> automatisch, bleibt aber aufschiebbar. Der erste echte Gebrauch zeigte, dass der
+> Normalfall „ich will lesen, was ich aufgenommen habe" ist — die Entscheidung des Nutzers
+> bleibt erhalten, sie ist nur nicht mehr die Voreinstellung.)*
 >
 > **Mitgeliefert, weil sonst unerreichbar:** „Neues Projekt" — ohne Projekt gibt es keine
 > Aufnahme, und bis M7 legte kein Weg in der App je eines an.
@@ -542,6 +544,69 @@ Fertig-Kriterium (DoD)**.
 > - Danach **beide** Transkripte da — ohne Neustart, auch das der zweiten Aufnahme. ✅
 > - Diagnose an echten Zahlen: 1 Segment rein, 1 transkribiert, 0 ohne Sprache,
 >   Audio 8000 ms, **Sprache 6220 ms (78 %)**, 2 Sätze, Modell `whisper-large-v3-turbo`. ✅
+
+---
+
+## M10 — Automatische Transkription nach dem Aufnahme-Ende
+
+- **Ziel:** Nach dem Beenden einer Aufnahme läuft die Transkription von selbst an —
+  aufschiebbar, nicht erzwungen. Der Knopf im Transkript bleibt für alles andere.
+- **Abhängigkeiten:** M8, M9.
+
+> **Vorher geprüft, nicht angenommen — und der Befund war negativ:** Eine zweite Aufnahme,
+> die endet, während die erste noch transkribiert wird, wäre **still liegengeblieben**.
+> Zwei unabhängige Gründe:
+> 1. `TranscriptionRunController.start()` stieg bei laufendem Lauf aus — keine Einreihung,
+>    keine Anzeige.
+> 2. `queue.drain()` liest die offenen Segmente **einmal** zu Beginn. Was danach fertig
+>    wird, ist im laufenden Durchgang nicht enthalten.
+>
+> Kein Absturz, kein Datenverlust (die Segmente bleiben `pending` — das leistet M3), aber
+> das Transkript wäre nicht da gewesen. Dieselbe Fehlerklasse wie im Befund zur Anzeige.
+>
+> **Behoben durch Durchgänge statt eines Durchlaufs:** Nach jedem `drain()` sieht der Lauf
+> nach und macht weiter, solange Segmente auftauchen, die er noch nicht angefasst hat.
+> Das terminiert, weil ein dauerhaft scheiterndes Segment (Retry-Politik aus M3 setzt es
+> zurück auf `pending`) als bearbeitet gilt — sonst drehte sich der Lauf endlos um dieselbe
+> kaputte Datei. Ein Startwunsch **während** des Laufs beginnt keinen zweiten Lauf, sondern
+> sichert einen weiteren Durchgang zu (`_followUp`) — das schließt das Fenster zwischen der
+> letzten Nachschau und dem Ende des Durchgangs.
+>
+> **Warum überhaupt eine Frist (`autoStartDelay`, 10 s):** Ohne sie gäbe es kein
+> Aufschieben. Läuft whisper.cpp erst, ist der Lauf nicht mehr sauber abzubrechen — ein
+> Kill mitten im Segment wäre die einzige Möglichkeit. Die Frist ist damit nicht Bedenkzeit,
+> sondern die technische Voraussetzung dafür, dass „Später" überhaupt etwas bedeuten kann.
+>
+> **Die Frist gehört nicht auf die Aufnahmeseite** — wer nach dem Stoppen sofort
+> weiterblättert, nähme sie sonst mit ins Nichts (Invariante 7, eine Ebene früher). Sie
+> liegt im Run-Controller und wird an zwei Stellen angezeigt: in der Leiste (überall
+> erreichbar) und auf der Aufnahmeseite (dort schaut man hin). Zwei Ansichten **eines**
+> Zustands, nicht zwei Mechanismen.
+>
+> **„Später" ist ehrlich benannt:** Aufgeschoben ist der **Start**, nicht die Arbeit. Die
+> Segmente bleiben offen und werden vom nächsten Lauf mitgenommen — auch von dem, den die
+> nächste Aufnahme auslöst. Eine echte Ausnahme („diese Aufnahme nie") bräuchte einen
+> Vermerk je Aufnahme; der Drain arbeitet bewusst global.
+>
+> **Kein Segment, kein Lauf:** Endet eine Aufnahme ohne abgeschlossenes Segment, wird nichts
+> geplant — ein Whisper-Start ohne Material wäre nur Wartezeit.
+
+> **Mutationsproben (alle rot, danach zurückgesetzt):**
+> - kein zweiter Durchgang (Zustand vor M10) → „eine Aufnahme, die WÄHREND des Laufs endet"
+>   rot
+> - Nachfass-Merker ignoriert → „auch das Segment, das ERST NACH der letzten Nachschau
+>   fertig wird" rot
+> - Aufnahme-Ende während des Laufs verschluckt → derselbe Test rot
+>
+> Der Merker war beim ersten Anlauf **ungeprüft**: Die Probe blieb grün, weil kein Test das
+> schmale Fenster traf. Nachgezogen mit einer Repository-Hülle, die genau diesen Wettlauf
+> herstellt (das Segment wird fertig, nachdem `pending()` leer zurückkam).
+
+> **Abnahme (gemessen, real — `integration_test/transcription_run_test.dart -d linux`,
+> echtes Mikrofon, echtes whisper.cpp):** Zwei Aufnahmen à 5 s kurz hintereinander beendet,
+> Phasenfolge **`geplant → läuft → läuft → fertig`**: eine Frist, zwei Durchgänge, **ein**
+> Lauf. Beide Aufnahmen vollständig auf `transcribed`, `affectedRecordings` enthält beide,
+> der manuelle Knopf wurde nie angefasst. ✅
 
 ---
 

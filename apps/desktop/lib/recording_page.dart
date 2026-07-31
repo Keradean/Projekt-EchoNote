@@ -20,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'di.dart';
 import 'transcript_page.dart';
+import 'transcription_run.dart';
 import 'transcription_run_view.dart';
 
 class RecordingPage extends ConsumerStatefulWidget {
@@ -129,6 +130,17 @@ class _RecordingPageState extends ConsumerState<RecordingPage> {
     // zur Aufnahme.
     await ref.read(finishRecordingProvider)(r, _persistedMs);
     ref.invalidate(recordingsProvider(widget.project.id));
+
+    // Der Normalfall ist, dass man das Gesagte lesen will — also nicht erst
+    // fragen. Aufschieben bleibt möglich (siehe `autoStartDelay`), weil die
+    // Transkription das Whisper-Modell belegt und man mehrere Aufnahmen
+    // hintereinander machen können muss.
+    //
+    // Kein Segment, kein Lauf: Ein Whisper-Start ohne Material wäre nur
+    // Wartezeit.
+    if (_segments.isNotEmpty) {
+      ref.read(transcriptionRunProvider.notifier).scheduleAfterRecording(r.id);
+    }
 
     if (!mounted) return;
     setState(() => _busy = false);
@@ -273,40 +285,110 @@ class _RecordingPageState extends ConsumerState<RecordingPage> {
   }
 }
 
-/// Nach dem Stopp: der Weg zum nächsten Schritt, ohne ihn zu erzwingen.
+/// Nach dem Stopp: was von selbst passiert — und wie man es aufhält.
 ///
-/// Die Transkription startet **nicht** automatisch — sie belegt das
-/// Whisper-Modell und dauert auf dem FLOOR; das ist eine Entscheidung des
-/// Nutzers, keine Nebenwirkung des Stoppknopfs.
-class _DoneActions extends StatelessWidget {
+/// Die Transkription startet automatisch (Normalfall: Man will lesen, was man
+/// aufgenommen hat). Sie belegt aber das Whisper-Modell und dauert auf dem
+/// FLOOR; wer gleich weiteraufnehmen will, schiebt sie mit „Später" auf. Der
+/// Zustand kommt aus dem Run-Controller, nicht aus dieser Seite — sonst wäre
+/// die Frist mit dem ersten Seitenwechsel weg.
+class _DoneActions extends ConsumerWidget {
   const _DoneActions({required this.recording, required this.segments});
   final Recording recording;
   final int segments;
 
   @override
-  Widget build(BuildContext context) => Column(
-        children: [
-          Text(
-            segments == 0
-                ? 'Aufnahme beendet — es wurde kein vollständiges Segment '
-                    'geschrieben.'
-                : 'Aufnahme beendet und gesichert.',
-            key: const Key('recording-done'),
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            key: const Key('open-transcript'),
-            onPressed: () => Navigator.of(context).pushReplacement(
-              MaterialPageRoute<void>(
-                builder: (_) => TranscriptPage(recordingId: recording.id),
-              ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final run = ref.watch(transcriptionRunProvider);
+
+    return Column(
+      children: [
+        Text(
+          segments == 0
+              ? 'Aufnahme beendet — es wurde kein vollständiges Segment '
+                  'geschrieben.'
+              : 'Aufnahme beendet und gesichert.',
+          key: const Key('recording-done'),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        switch (run) {
+          TranscriptionScheduled(:final startsAt) => _ScheduledNotice(
+              startsAt: startsAt,
+              onPostpone: () =>
+                  ref.read(transcriptionRunProvider.notifier).postpone(),
             ),
-            icon: const Icon(Icons.notes),
-            label: const Text('Zum Transkript'),
+          // Läuft schon einer — die neue Aufnahme reiht sich dort ein, ohne
+          // dass ein zweiter Lauf beginnt.
+          TranscriptionRunning() => const Text(
+              'Wird transkribiert, sobald die laufende Transkription durch ist.',
+              key: Key('queued-behind-run'),
+              textAlign: TextAlign.center,
+            ),
+          _ => const SizedBox.shrink(),
+        },
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          key: const Key('open-transcript'),
+          onPressed: () => Navigator.of(context).pushReplacement(
+            MaterialPageRoute<void>(
+              builder: (_) => TranscriptPage(recordingId: recording.id),
+            ),
           ),
-        ],
-      );
+          icon: const Icon(Icons.notes),
+          label: const Text('Zum Transkript'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ScheduledNotice extends StatefulWidget {
+  const _ScheduledNotice({required this.startsAt, required this.onPostpone});
+  final DateTime startsAt;
+  final VoidCallback onPostpone;
+
+  @override
+  State<_ScheduledNotice> createState() => _ScheduledNoticeState();
+}
+
+class _ScheduledNoticeState extends State<_ScheduledNotice> {
+  late final Timer _tick = Timer.periodic(
+    const Duration(seconds: 1),
+    (_) => setState(() {}),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _tick; // startet den Zähler
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = widget.startsAt.difference(DateTime.now());
+    final seconds = left.isNegative ? 0 : left.inSeconds + 1;
+
+    return Column(
+      key: const Key('auto-transcription-notice'),
+      children: [
+        Text('Die Transkription startet in $seconds Sekunden.'),
+        TextButton(
+          key: const Key('postpone-transcription-inline'),
+          onPressed: widget.onPostpone,
+          // Ehrlich: „Später" verschiebt den Start, nicht die Arbeit — der
+          // nächste Lauf nimmt diese Aufnahme mit.
+          child: const Text('Später — erst noch weiter aufnehmen'),
+        ),
+      ],
+    );
+  }
 }
 
 String _formatDuration(int ms) {

@@ -33,14 +33,31 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Whisper-Ersatz mit Handbremse: Der Lauf hält an, bis der Test ihn freigibt.
 /// So lässt sich die Zeit *während* des Laufs überhaupt beobachten.
+///
+/// Die Bremse greift **je Segment** ([gateFor]), damit sich auch der Fall
+/// nachstellen lässt, um den es bei der automatischen Transkription geht: eine
+/// zweite Aufnahme, die endet, während die erste noch verarbeitet wird.
 final class _GatedEngine implements TranscriptionEngine {
-  final gate = Completer<void>();
+  final _gates = <String, Completer<void>>{};
   final seen = <String>[];
+
+  Completer<void> gateFor(String segment) =>
+      _gates.putIfAbsent(segment, Completer<void>.new);
+
+  /// Gibt alles frei, was jetzt und künftig anklopft.
+  void openAll() {
+    _open = true;
+    for (final g in _gates.values) {
+      if (!g.isCompleted) g.complete();
+    }
+  }
+
+  bool _open = false;
 
   @override
   Stream<TranscriptSentence> transcribe(TranscribeRequest req) async* {
     seen.add(req.segmentId!.value);
-    await gate.future;
+    if (!_open) await gateFor(req.segmentId!.value).future;
     yield TranscriptSentence(
       id: SentenceId('${req.segmentId!.value}_0'),
       recordingId: req.recordingId!,
@@ -52,6 +69,42 @@ final class _GatedEngine implements TranscriptionEngine {
       audioRef: AudioRef(segmentId: req.segmentId!, offsetMs: 0),
     );
   }
+}
+
+/// Stellt den Wettlauf her, gegen den der Nachfass-Merker gebaut ist: Das
+/// Segment wird fertig, **nachdem** der Lauf zum letzten Mal nachgesehen hat.
+///
+/// Ausgelöst wird beim ersten Mal, dass `pending()` leer zurückkommt — das ist
+/// genau die Nachschau am Ende eines Durchgangs, an der der Lauf sonst
+/// aufhörte. Bewusst an dieser Eigenschaft festgemacht und nicht an einer
+/// Aufrufnummer: Sonst hinge der Test daran, wie oft die Queue intern nachfragt.
+final class _LateArrivalSegments implements SegmentRepository {
+  _LateArrivalSegments(this._inner, this._onEmpty);
+
+  final SegmentRepository _inner;
+  Future<void> Function()? _onEmpty;
+
+  @override
+  Future<Result<List<Segment>>> pending() async {
+    final result = await _inner.pending();
+    final hook = _onEmpty;
+    if (hook != null && (result.valueOrNull?.isEmpty ?? false)) {
+      _onEmpty = null;
+      await hook();
+    }
+    return result;
+  }
+
+  @override
+  Future<Result<void>> upsert(Segment segment) => _inner.upsert(segment);
+  @override
+  Future<Result<List<Segment>>> byRecording(RecordingId r) =>
+      _inner.byRecording(r);
+  @override
+  Future<Result<List<Segment>>> orphanedInProgress() =>
+      _inner.orphanedInProgress();
+  @override
+  Future<Result<int>> reclaimOrphaned() => _inner.reclaimOrphaned();
 }
 
 void main() {
@@ -103,6 +156,9 @@ void main() {
       )),
       databaseProvider.overrideWithValue(db),
       transcriptionEngineProvider.overrideWithValue(engine),
+      // Die echte Frist sind zehn Sekunden — hier verkürzt, nicht abgeschaltet:
+      // Der Weg über den Timer soll derselbe bleiben.
+      autoStartDelayProvider.overrideWithValue(const Duration(milliseconds: 60)),
     ]);
   });
 
@@ -170,7 +226,7 @@ void main() {
     // `runAsync`, weil hinter dem Gate echte Arbeit liegt (SQLite-Schreibvorgänge):
     // Die künstliche Zeit von `pump` treibt sie nicht voran.
     await tester.runAsync(() async {
-      engine.gate.complete();
+      engine.openAll();
       await Future<void>.delayed(const Duration(milliseconds: 200));
     });
     await settle(tester);
@@ -195,7 +251,7 @@ void main() {
     // `runAsync`, weil hinter dem Gate echte Arbeit liegt (SQLite-Schreibvorgänge):
     // Die künstliche Zeit von `pump` treibt sie nicht voran.
     await tester.runAsync(() async {
-      engine.gate.complete();
+      engine.openAll();
       await Future<void>.delayed(const Duration(milliseconds: 200));
     });
     await settle(tester);
@@ -225,7 +281,7 @@ void main() {
     await container.read(transcriptProvider(const RecordingId('r2')).future);
     expect(seen, {'r1': 0, 'r2': 0});
 
-    engine.gate.complete();
+    engine.openAll();
     await container.read(transcriptionRunProvider.notifier).start();
     // Die Auffrischung ist asynchron — dem Provider Zeit zum Nachladen geben.
     await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -235,17 +291,181 @@ void main() {
             'auffrischt, lässt die übrigen bis zum Neustart unsichtbar');
   });
 
-  test('ein zweiter Start während des Laufs wird abgewiesen', () async {
+  test('ein zweiter Start während des Laufs beginnt keinen zweiten Lauf',
+      () async {
     final controller = container.read(transcriptionRunProvider.notifier);
     final first = controller.start();
     await Future<void>.delayed(Duration.zero);
     expect(controller.isRunning, isTrue);
 
     await controller.start(); // kehrt sofort zurück
-    engine.gate.complete();
+    engine.openAll();
     await first;
 
     expect(engine.seen, ['s1', 's2'], reason: 'jedes Segment genau einmal');
     expect(container.read(transcriptionRunProvider), isA<TranscriptionFinished>());
+  });
+
+  // -------------------------------------------------------------------------
+  // Automatischer Start nach dem Aufnahme-Ende (Punkt 4)
+  // -------------------------------------------------------------------------
+
+  Future<void> waitFor(
+    bool Function() ready, {
+    Duration timeout = const Duration(seconds: 5),
+    String what = '',
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (!ready()) {
+      if (DateTime.now().isAfter(deadline)) fail('Zeitüberschreitung: $what');
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
+  test('eine Aufnahme, die WÄHREND des Laufs endet, wird noch mitgenommen',
+      () async {
+    // Der eigentliche Fall bei automatischer Transkription: Man nimmt zweimal
+    // hintereinander auf. `queue.drain()` liest die offenen Segmente einmal zu
+    // Beginn — ohne Nachfassen bliebe die zweite Aufnahme unverarbeitet liegen,
+    // ohne Fehler und ohne Hinweis.
+    final controller = container.read(transcriptionRunProvider.notifier);
+    final run = controller.start();
+    await waitFor(() => engine.seen.isNotEmpty, what: 'erstes Segment in Arbeit');
+
+    await DriftRecordingRepository(db).upsert(Recording(
+      id: const RecordingId('r3'),
+      projectId: const ProjectId('p1'),
+      title: 'Dritte Aufnahme',
+      startedAt: DateTime(2026),
+    ));
+    await DriftSegmentRepository(db).upsert(Segment(
+      id: const SegmentId('s3'),
+      recordingId: const RecordingId('r3'),
+      index: 1,
+      filePath: '${tmp.path}/r3/part_0001.opus',
+      startMs: 0,
+      endMs: 300000,
+      finalized: true,
+    ));
+    controller.scheduleAfterRecording(const RecordingId('r3'));
+
+    expect(container.read(transcriptionRunProvider), isA<TranscriptionRunning>(),
+        reason: 'kein zweiter Lauf und keine zweite Anzeige — die Modell-Sperre '
+            'verlangt Sequenz');
+
+    engine.openAll();
+    await run;
+
+    expect(engine.seen, ['s1', 's2', 's3'],
+        reason: 's3 lag beim ersten Durchgang noch nicht vor; ohne einen '
+            'zweiten Durchgang bliebe die zweite Aufnahme stumm');
+    final finished =
+        container.read(transcriptionRunProvider) as TranscriptionFinished;
+    expect(finished.result!.transcribed, 3);
+    expect(finished.result!.affectedRecordings.map((r) => r.value).toSet(),
+        {'r1', 'r2', 'r3'});
+  });
+
+  test('nach der Frist startet der Lauf von selbst', () async {
+    engine.openAll();
+    container
+        .read(transcriptionRunProvider.notifier)
+        .scheduleAfterRecording(const RecordingId('r1'));
+
+    expect(container.read(transcriptionRunProvider), isA<TranscriptionScheduled>(),
+        reason: 'die Frist muss sichtbar sein, sonst ist sie nicht aufschiebbar');
+
+    await waitFor(
+      () => container.read(transcriptionRunProvider) is TranscriptionFinished,
+      what: 'automatisch gestarteter Lauf',
+    );
+    expect(engine.seen, ['s1', 's2']);
+  });
+
+  test('„Später" startet nichts — die Arbeit bleibt liegen, nicht verloren',
+      () async {
+    final controller = container.read(transcriptionRunProvider.notifier);
+    controller.scheduleAfterRecording(const RecordingId('r1'));
+    controller.postpone();
+
+    expect(container.read(transcriptionRunProvider), isA<TranscriptionIdle>());
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(engine.seen, isEmpty, reason: 'nichts darf trotzdem anlaufen');
+
+    // Aufgeschoben ist der Start, nicht die Arbeit: Die Segmente stehen
+    // weiterhin offen und werden vom nächsten Lauf mitgenommen.
+    final open = (await DriftSegmentRepository(db).pending()).valueOrNull!;
+    expect(open, hasLength(2));
+
+    engine.openAll();
+    await controller.start();
+    expect(engine.seen, ['s1', 's2']);
+  });
+
+  test('auch das Segment, das ERST NACH der letzten Nachschau fertig wird, '
+      'wird noch mitgenommen', () async {
+    // Der schmale Wettlauf: Zwischen „ist noch etwas offen?" und dem Ende des
+    // Durchgangs endet eine Aufnahme. Ohne den Nachfass-Merker fiele sie in
+    // genau dieses Fenster und bliebe liegen — ohne Fehler, ohne Hinweis.
+    final late = _LateArrivalSegments(DriftSegmentRepository(db), () async {
+      await DriftRecordingRepository(db).upsert(Recording(
+        id: const RecordingId('r3'),
+        projectId: const ProjectId('p1'),
+        title: 'Knapp danach',
+        startedAt: DateTime(2026),
+      ));
+      await DriftSegmentRepository(db).upsert(Segment(
+        id: const SegmentId('s3'),
+        recordingId: const RecordingId('r3'),
+        index: 1,
+        filePath: '${tmp.path}/r3/part_0001.opus',
+        startMs: 0,
+        endMs: 300000,
+        finalized: true,
+      ));
+      container
+          .read(transcriptionRunProvider.notifier)
+          .scheduleAfterRecording(const RecordingId('r3'));
+    });
+    container = ProviderContainer(overrides: [
+      configProvider.overrideWithValue(EchoNoteConfig(
+        storageDir: tmp.path,
+        whisperBinary: '',
+        whisperModel: '',
+        vadModel: '',
+        llamaBinary: '',
+        llmModel: '',
+      )),
+      databaseProvider.overrideWithValue(db),
+      transcriptionEngineProvider.overrideWithValue(engine),
+      segmentRepositoryProvider.overrideWithValue(late),
+    ]);
+
+    engine.openAll();
+    await container.read(transcriptionRunProvider.notifier).start();
+
+    expect(engine.seen, ['s1', 's2', 's3'],
+        reason: 'der Startwunsch fiel in das Fenster nach der Nachschau — '
+            'genau dafür gibt es den Merker');
+  });
+
+  testWidgets('die Frist steht in der Leiste und lässt sich dort aufschieben',
+      (tester) async {
+    await pumpApp(tester);
+    container
+        .read(transcriptionRunProvider.notifier)
+        .scheduleAfterRecording(const RecordingId('r1'));
+    await tester.pump();
+
+    expect(find.byKey(const Key('transcription-scheduled')), findsOneWidget);
+    expect(find.textContaining('Transkription startet in'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('postpone-transcription')));
+    await tester.pump();
+
+    expect(find.byKey(const Key('transcription-scheduled')), findsNothing);
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)));
+    expect(engine.seen, isEmpty, reason: '„Später" heißt: jetzt nicht');
   });
 }

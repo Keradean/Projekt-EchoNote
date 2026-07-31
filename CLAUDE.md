@@ -162,6 +162,10 @@ Schichtung (Abhängigkeiten zeigen **immer nach innen**):
    App-Ebene (`transcriptionRunProvider`), der **selbst** wartet und **selbst** auffrischt —
    und zwar für **alle** betroffenen Aufnahmen, denn `queue.drain()` arbeitet global. Das
    Widget zeigt nur an. Abfangen statt verlagern kuriert nur den einen Fall.
+   Dasselbe gilt für **angekündigte** Vorgänge: Die Frist bis zum automatischen Start
+   (M10) liegt aus demselben Grund im Controller und nicht in der Aufnahmeseite.
+   Und: `queue.drain()` liest die offenen Segmente **einmal**; der Lauf arbeitet deshalb
+   in **Durchgängen**, sonst bliebe alles liegen, was währenddessen fertig wird.
 
 ### Modulstatus (Details: `docs/architecture/v1-backlog.md`)
 M0 Skelett/DI/CI ✅ · M1 Persistenz (Drift/Plain-SQLite + FTS5) ✅ · M2 Audio-Engine ✅
@@ -176,7 +180,9 @@ Disclosure; Lösch-Bestätigung mit Zahlen; `SummaryEngine`-Vertrag nachgezogen)
 **M8 Aufnahme-UI ✅** (Startknopf für die M2-Engine, Ordner je Aufnahme,
 Wiederherstellung über alle Aufnahmeordner, Real-Lauf am echten Mikrofon) ·
 **M9 Lauf-Indikator + Diagnose-Panel ✅** (aus dem echten Gebrauch, siehe
-`docs/BEFUND-transkript-anzeige.md`).
+`docs/BEFUND-transkript-anzeige.md`) · **M10 Auto-Transkription nach der Aufnahme ✅**
+(Frist mit „Später", Durchgänge statt eines Durchlaufs — mehrere Aufnahmen reihen sich
+in **einen** Lauf ein).
 
 **v1 ist damit feature-komplett.** Was aussteht, ist **Abnahme, keine Programmierung**:
 ein echter Mic-Lauf über 20–30 min (Backlog-Restrisiko) und die Eigennutzung als

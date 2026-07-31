@@ -21,7 +21,9 @@ import 'package:echonote/config.dart';
 import 'package:echonote/di.dart';
 import 'package:echonote/diagnostics.dart';
 import 'package:echonote/projects_page.dart';
+import 'package:echonote/recording_page.dart';
 import 'package:echonote/transcription_run.dart';
+import 'package:echonote_audio_engine/echonote_audio_engine.dart';
 import 'package:echonote_database/echonote_database.dart'
     show
         EchoNoteDatabase,
@@ -40,21 +42,35 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   late Directory tmp;
+  late EchoNoteDatabase db;
+
+  final project = Project(
+    id: const ProjectId('p1'),
+    name: 'Vorlesung',
+    createdAt: DateTime(2026, 7),
+    storagePath: '',
+  );
 
   setUp(() async {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     tmp = Directory.systemTemp.createTempSync('echonote_lauf_');
-
-    final db = EchoNoteDatabase(NativeDatabase(File('${tmp.path}/echonote.sqlite')));
+    db = EchoNoteDatabase(NativeDatabase(File('${tmp.path}/echonote.sqlite')));
     await DriftProjectRepository(db).create(Project(
-      id: const ProjectId('p1'),
-      name: 'Vorlesung',
-      createdAt: DateTime(2026, 7),
+      id: project.id,
+      name: project.name,
+      createdAt: project.createdAt,
       storagePath: tmp.path,
     ));
+  });
 
-    // Zwei Aufnahmen mit je einem echten Segment. Beide sind offen, ein
-    // einziger Lauf erfasst also beide — das ist der Fall aus dem Befund.
+  tearDown(() async {
+    await db.close();
+    tmp.deleteSync(recursive: true);
+  });
+
+  /// Zwei Aufnahmen mit je einem echten Segment, beide offen — ein einziger
+  /// Lauf erfasst also beide. Das ist der Fall aus dem Befund.
+  Future<void> seedTwoOpenRecordings() async {
     for (final (rec, title, from) in const [
       ('r1', 'Erste Aufnahme', '60'),
       ('r2', 'Zweite Aufnahme', '120'),
@@ -70,7 +86,7 @@ void main() {
 
       await DriftRecordingRepository(db).upsert(Recording(
         id: RecordingId(rec),
-        projectId: const ProjectId('p1'),
+        projectId: project.id,
         title: title,
         startedAt: DateTime(2026, 7, 30, 10),
       ));
@@ -84,10 +100,7 @@ void main() {
         finalized: true,
       ));
     }
-    await db.close();
-  });
-
-  tearDown(() => tmp.deleteSync(recursive: true));
+  }
 
   Future<ProviderContainer> pumpApp(WidgetTester tester) async {
     final container = ProviderContainer(overrides: [
@@ -99,6 +112,7 @@ void main() {
         llamaBinary: '$_cache/llama.cpp/build/bin/llama-cli',
         llmModel: '$_cache/models/Qwen2.5-7B-Instruct-Q4_K_M.gguf',
       )),
+      databaseProvider.overrideWithValue(db),
     ]);
     addTearDown(container.dispose);
 
@@ -126,6 +140,14 @@ void main() {
     fail('Zeitüberschreitung beim Warten auf: $what');
   }
 
+  /// Pumpt in Echtzeit — Mikrofon und Encoder schreiben in echten Sekunden.
+  Future<void> realTime(WidgetTester tester, Duration d) async {
+    final until = DateTime.now().add(d);
+    while (DateTime.now().isBefore(until)) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+  }
+
   Future<void> openRecording(WidgetTester tester, String key) async {
     if (find.byKey(Key('recording-$key')).evaluate().isEmpty) {
       await tester.tap(find.byKey(const Key('project-p1')));
@@ -137,6 +159,7 @@ void main() {
 
   testWidgets('REAL: starten, weggehen, zurückkommen — beide Transkripte sind '
       'ohne Neustart da', (tester) async {
+    await seedTwoOpenRecordings();
     final container = await pumpApp(tester);
 
     await openRecording(tester, 'r1');
@@ -206,5 +229,117 @@ void main() {
     expect(d.audioMs, 8000);
     expect(d.models, isNotEmpty,
         reason: 'das benutzte Modell gehört in die Diagnose');
+  }, timeout: const Timeout(Duration(minutes: 10)));
+
+  testWidgets('REAL: zwei Aufnahmen kurz hintereinander beendet — beide werden '
+      'nacheinander transkribiert, in EINEM Lauf', (tester) async {
+    // Der Alltagsfall, den der Auto-Start erst möglich macht: zweimal
+    // hintereinander aufnehmen. Zu prüfen ist nicht nur, dass beide Transkripte
+    // entstehen, sondern dass daraus **kein zweiter Lauf** wird — die
+    // Modell-Sperre verlangt Sequenz (Invariante 1).
+    final phases = <String>[];
+
+    // **Ein** Container für beide Aufnahmen — so wie die App genau einen
+    // ProviderScope hat. Zwei Container wären zwei Run-Controller und zwei
+    // Modell-Sperren; der Test bewiese dann das Gegenteil dessen, was er soll.
+    final container = ProviderContainer(overrides: [
+      configProvider.overrideWithValue(EchoNoteConfig(
+        storageDir: tmp.path,
+        whisperBinary: '$_cache/whisper.cpp/build/bin/whisper-cli',
+        whisperModel: '$_cache/models/ggml-large-v3-turbo.bin',
+        vadModel: '$_cache/models/ggml-silero-v5.1.2.bin',
+        llamaBinary: '$_cache/llama.cpp/build/bin/llama-cli',
+        llmModel: '$_cache/models/Qwen2.5-7B-Instruct-Q4_K_M.gguf',
+      )),
+      databaseProvider.overrideWithValue(db),
+      // Nur die Wartezeit ist gekürzt, nicht der Weg: Der Start läuft auch
+      // hier über den Timer. Zehn Sekunden je Aufnahme wären reine Laufzeit.
+      autoStartDelayProvider.overrideWithValue(const Duration(seconds: 3)),
+      recordingControllerProvider.overrideWith((ref, id) {
+        final c = AudioRecordingController(
+          audioDir: ref.watch(configProvider).audioDirFor(id),
+          source: FfmpegPcmSource(), // echtes Mikrofon
+          encoder: const FfmpegOpusEncoder(),
+          segmentRepository: ref.watch(segmentRepositoryProvider),
+          recordingId: id,
+          segmentDuration: const Duration(seconds: 2),
+        );
+        ref.onDispose(c.dispose);
+        return c;
+      }),
+    ]);
+    addTearDown(container.dispose);
+
+    container.listen(transcriptionRunProvider, (_, next) {
+      phases.add(switch (next) {
+        TranscriptionIdle() => 'idle',
+        TranscriptionScheduled() => 'geplant',
+        TranscriptionRunning() => 'läuft',
+        TranscriptionFinished() => 'fertig',
+      });
+    });
+
+    Future<void> pumpRecordingPage(int run) async {
+      // Eigener Key je Durchgang, sonst hielte Flutter den State der ersten
+      // Seite fest und der Startknopf wäre gar nicht mehr da.
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: RecordingPage(key: ValueKey('run$run'), project: project),
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    for (var run = 0; run < 2; run++) {
+      await pumpRecordingPage(run);
+      await tester.tap(find.byKey(const Key('start-recording')));
+      await tester.pump();
+      await realTime(tester, const Duration(seconds: 5));
+      await tester.tap(find.byKey(const Key('stop-recording')));
+      await realTime(tester, const Duration(seconds: 2));
+
+      if (run == 0) {
+        // Die Frist ist sichtbar und aufschiebbar — hier wird sie nicht genutzt.
+        expect(find.byKey(const Key('auto-transcription-notice')), findsOneWidget,
+            reason: 'automatisch ja, aber nicht heimlich');
+      }
+    }
+
+    await waitUntil(
+      tester,
+      () => container.read(transcriptionRunProvider) is TranscriptionFinished,
+      what: 'Ende des automatisch gestarteten Laufs',
+    );
+
+    // ignore: avoid_print
+    print('PHASEN: ${phases.join(" → ")}');
+
+    // Beide Aufnahmen sind durch — und zwar über den Auto-Start, nicht über den
+    // manuellen Knopf: Der wurde in diesem Test nie angefasst.
+    final rows = await db.customSelect('SELECT id FROM recordings').get();
+    expect(rows, hasLength(2));
+    for (final r in rows) {
+      final id = r.read<String>('id');
+      final segs = (await DriftSegmentRepository(db)
+              .byRecording(RecordingId(id)))
+          .valueOrNull!;
+      expect(segs, isNotEmpty, reason: 'jede Aufnahme hat Segmente');
+      expect(
+        segs.every(
+            (s) => s.transcriptionStatus == TranscriptionStatus.transcribed),
+        isTrue,
+        reason: 'beide Aufnahmen müssen abgearbeitet sein — die zweite endete, '
+            'während die erste noch lief',
+      );
+    }
+
+    final finished =
+        container.read(transcriptionRunProvider) as TranscriptionFinished;
+    expect(finished.result!.affectedRecordings, hasLength(2),
+        reason: 'ein Lauf, beide Aufnahmen');
+    expect(phases.where((p) => p == 'fertig'), hasLength(1),
+        reason: 'zwei Läufe hintereinander wären zwei Modell-Ladungen — genau '
+            'das schließt die sequenzielle Sperre aus');
   }, timeout: const Timeout(Duration(minutes: 10)));
 }
