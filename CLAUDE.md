@@ -77,7 +77,52 @@ cd apps/desktop && flutter test integration_test/transcription_run_test.dart -d 
 cd apps/desktop && flutter test integration_test/rename_recording_test.dart -d linux
 # M11b: eine von zwei Aufnahmen löschen — DB, beide Indizes, Datei und Ordner
 cd apps/desktop && flutter test integration_test/delete_recording_test.dart -d linux
+# M11c: per Ziehen in ein anderes Projekt — Zuordnung wandert, keine Datei bewegt sich
+cd apps/desktop && flutter test integration_test/move_recording_test.dart -d linux
 ```
+GPU-Wege (brauchen den CUDA-Build in `~/echonote-spike-cache/whisper.cpp/build-cuda/`):
+```bash
+cd apps/desktop && flutter test test/runtime_profile_test.dart   # welche Wahl faellt hier?
+cd apps/desktop && flutter test test/gpu_transcription_test.dart # GPU vs. erzwungene CPU
+```
+CUDA-Build herstellen (CPU-Build bleibt unberührt):
+```bash
+cd ~/echonote-spike-cache/whisper.cpp && PATH=/opt/cuda/bin:$PATH \
+  ~/echonote-spike-cache/tools/cmake-*/bin/cmake -B build-cuda -DGGML_CUDA=ON \
+  -DGGML_NATIVE=OFF -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release \
+  -DWHISPER_BUILD_TESTS=OFF -DCMAKE_CUDA_ARCHITECTURES=89
+```
+
+⚠️ **„Real-Path" im Test ≠ das Programm, das der Nutzer startet.** `flutter test … -d linux`
+baut sich ein **eigenes Debug-Bundle** und fasst den Release-Build **nie** an. Der Starter
+(`~/.local/bin/echonote`, lokale Einrichtung) startet dagegen
+`build/linux/x64/release/bundle` — und **baut nichts**. Beides driftet auseinander, sobald
+jemand nach einem Modul nicht neu baut.
+
+Real passiert (31.07.2026): Ein „Drag & Drop geht nicht" wurde als Fehler gemeldet und
+gesucht, obwohl der Code in Ordnung war — gestartet wurde ein Release-Build von vor M9, in
+dem M9, M10 und das ganze Kontextmenü der Aufnahme (M11) schlicht nicht enthalten waren.
+Nach jedem Modul deshalb:
+```bash
+cd apps/desktop && flutter build linux --release
+```
+Das Startskript **warnt** inzwischen, wenn eine Quelldatei neuer ist als
+`bundle/lib/libapp.so`, und lässt den Start bestätigen — die Warnung landet auch im Log
+(`~/EchoNote/echonote.log`). Verlassen sollte man sich nicht allein darauf: Sie prüft
+Zeitstempel, keine Inhalte.
+
+⚠️ **Binärdateien nicht per String-Grep auf Features prüfen.** Dart legt Strings mit
+typografischen Zeichen (`…`, `—`, `„`) als **UTF-16** ab; sie sind per Byte-Suche im
+AOT-Snapshot unauffindbar. Bei derselben Fehlersuche führte das zu einer falschen
+Zwischendiagnose („5.2/5.3 fehlen im Build"). Belastbar sind nur **reine ASCII-Marker** —
+am besten die Widget-Keys (`drop-project-`, `delete-recording-confirm-yes`).
+
+⚠️ **Zieh-Gesten im Test in vielen kleinen Schritten**, nicht als ein `moveTo`. Ein
+Einzelsprung legt die Strecke in **einem** Zeigerereignis zurück und landet in der
+Gestenarena anders als eine echte Maus; ein Zug, den ein Scroll-Erkenner schlucken würde,
+geht so trotzdem durch. Muster: `ziehSchrittweise` in `test/move_recording_test.dart`
+(20 Schritte, `PointerDeviceKind.mouse`), dazu die Prüfung, dass das Feedback-Widget
+wirklich am Zeiger hängt.
 
 ⚠️ **`pumpAndSettle` ist während eines Transkriptionslaufs unbrauchbar** — der
 Lauf-Indikator tickt im Sekundentakt, die Oberfläche kommt nie zur Ruhe. In Widget-Tests
@@ -187,13 +232,31 @@ Wiederherstellung über alle Aufnahmeordner, Real-Lauf am echten Mikrofon) ·
 `docs/BEFUND-transkript-anzeige.md`) · **M10 Auto-Transkription nach der Aufnahme ✅**
 (Frist mit „Später", Durchgänge statt eines Durchlaufs — mehrere Aufnahmen reihen sich
 in **einen** Lauf ein) · **M11 Aufnahmen verwalten**: (a) Umbenennen ✅,
-(b) Löschen ✅, (c) Verschieben ⏳.
+(b) Löschen ✅, (c) Verschieben ✅ ·
+**M12 GPU-Transkription ✅** (CUDA-Binary wird gewählt, wenn es **startet** —
+gemessen RTF 0,0162 statt 0,335).
+
+**Der Beschleuniger ist ein Wert, kein Sonderfall.** `RuntimeProfile` (`domain`) sagt,
+welches Whisper-Binary und welcher `Accelerator` gilt; `WhisperRuntimeProbe`
+(`transcription`) wählt. Die entscheidende Frage ist **nicht** „gibt es eine GPU?",
+sondern **„startet dieses Binary hier?"** — ein CUDA-Binary ist gegen `libcudart`
+gelinkt und startet ohne CUDA-Laufzeit **gar nicht** (Linker-Fehler vor der ersten
+Codezeile). Falsch gewählt heißt: Die App transkribiert auf dem FLOOR überhaupt nicht.
+`cpuOnly` erzeugt **immer** `-ng`, sonst nähme ein CUDA-Binary die GPU von selbst und
+FLOOR-Messungen liefen still auf der GPU (`ECHONOTE_FORCE_CPU=1`).
 
 **Anzeigename ≠ Speicherort.** `recording.title` ist Beschriftung, `recording.id` ist der
 Ordner (`audioDirFor`). Umbenennen fasst **keine Datei** an; Segmentpfade und `audio_ref`
 bleiben unberührt. Wer beides koppelt, macht jeden Tippfehler zum Datenverlust.
 Feldweise Änderungen laufen über `Recording.copyWith` — `upsert` schreibt die **ganze**
 Zeile, ein vergessenes Feld wäre gelöscht, nicht unverändert.
+
+**Projektzugehörigkeit ist EIN Feld.** `project_id` steht ausschließlich auf `recordings`;
+Segmente, Sätze, Zusammenfassung und Belegkette hängen an der Aufnahme-ID, der Audio-Ordner
+ebenfalls (`audioDirFor`). Die FTS-Indizes kennen kein Projekt — die Suche ist **global**.
+Verschieben ist deshalb ein Feld-Update ohne Dateibewegung. Wer daran etwas ändert (z. B.
+Projekt in den Pfad aufnimmt), macht aus jedem Verschieben eine Pfadmigration — und aus
+jedem übersehenen Pfad einen Beleg, der ins Leere zeigt.
 
 **Löschen wird geerbt, nicht nachgebaut.** `RecordingRepository.delete` ist ein nacktes
 `DELETE`; Kaskade und FTS-Trigger aus M5.5 tragen den Rest. Die Fremdschlüssel sind dabei

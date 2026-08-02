@@ -718,6 +718,114 @@ Drei Aktionen im selben Kontextmenü einer Aufnahme, nach steigendem Risiko:
 > `Halbleiter` weiterhin, Datei **und** Ordner der gelöschten Aufnahme weg, die andere mit
 > 23 779 Bytes unberührt. ✅
 
+### M11 (c) — In anderes Projekt verschieben ✅
+
+- **Ziel:** Eine Aufnahme aus einem Projekt herauslösen und in ein anderes hängen —
+  per Kontextmenü **und** per Ziehen.
+- **Abhängigkeiten:** M11a (Kontextmenü), M11b.
+
+> **Vorab geklärt, weil davon der Zuschnitt abhing: Es müssen keine Dateien umkopiert
+> werden.** Drei Stellen wurden dafür nachgesehen:
+> 1. **Speicherort:** `audioDirFor(id)` = `<storageDir>/audio/<recordingId>` — das Projekt
+>    kommt im Pfad nicht vor. `Project.storagePath` wird beim Anlegen auf den globalen
+>    Speicherort gesetzt und **nirgends** zur Pfadauflösung benutzt.
+> 2. **Schema:** `project_id` existiert genau einmal, auf `recordings`. Segmente, Sätze,
+>    Zusammenfassung und die ganze Belegkette hängen an der Aufnahme- bzw. Satz-ID.
+> 3. **Suche:** Die FTS-Tabellen führen nur `sentence_id` und `text`; `search()` verbindet
+>    sie über `sentences` und filtert **nirgends** nach Projekt. Die Suche ist global —
+>    beim Verschieben ist an den Indizes also **nichts** nachzuziehen.
+>
+> Verschieben ist damit ein Feld-Update. Ein Verschieben, das Dateien umkopierte, müsste
+> anschließend die Segmentpfade nachziehen — und jeder dabei übersehene Pfad wäre ein
+> Beleg, der ins Leere zeigt.
+
+> **Zwei Oberflächen, eine Aktion.** Ziehen ist schneller, das Menü verlässlicher (bei
+> vielen Projekten wird Ziehen fummelig). Beide laufen durch dieselbe Funktion, damit
+> Rückmeldung und Auffrischen nicht auseinanderlaufen. Aufgefrischt werden **beide**
+> Projektlisten — nur das Ziel aufzufrischen ließe die Aufnahme im Quellprojekt stehen,
+> sichtbar an zwei Orten, obwohl sie nur an einem ist.
+
+> **Die Naht mit dem laufenden Lauf ist hier harmlos — geprüft:** Die Queue schreibt
+> Segmentzustände und Sätze, **nie** die Aufnahmezeile. Ein laufender Lauf kann die
+> Zuordnung deshalb nicht überschreiben, und das Verschieben stört ihn nicht: Der Lauf
+> wird fertig, das Segment transkribiert, die neue Zuordnung hält.
+
+> **Mutationsproben (alle rot, danach zurückgesetzt):**
+> - `project_id`-Update weggelassen → 5 Tests rot
+> - nur das Zielprojekt aufgefrischt → beide Oberflächen-Tests rot
+> - Ablage auf das eigene Projekt erlaubt → Hervorhebungstest rot
+>
+> Die dritte Probe blieb im ersten Anlauf **grün**: Die Sperre ist rein visuell, weil das
+> Verschieben auf dasselbe Projekt ohnehin als No-Op abgefangen wird. Erst ein Test auf die
+> tatsächliche Wirkung (leuchtet die Ablagefläche auf?) macht sie prüfbar — sonst
+> signalisierte eine Fläche „ich nehme das an" und täte nichts.
+
+> **Abnahme (real, `integration_test/move_recording_test.dart -d linux`):** Aufnahme mit
+> echter Opus-Datei, Transkript, Zusammenfassung und Belegkette **per Ziehen** verschoben.
+> Danach: im Zielprojekt sichtbar, im Quellprojekt weg, Transkript und Suche unverändert,
+> Klick-Sprung an die belegte Stelle ausgeführt, Beleg weiterhin bei 1500 ms — und die
+> Platte **Byte für Byte identisch** (1 Datei, 24 176 Bytes, gleicher Pfad). ✅
+
+---
+
+## M12 — GPU-Transkription (Beschleuniger als Wert)
+
+- **Ziel:** Auf Rechnern mit NVIDIA-GPU deutlich schneller transkribieren, auf allen
+  anderen **exakt wie bisher**. Der FLOOR bleibt unangetastet.
+- **Grundlage:** `docs/architecture/GPU-TRANSKRIPTION.md` (gemessene Sondierung).
+- **Abhängigkeiten:** M3, M9.
+
+> **Gebaut als allgemeine Binärauswahl, nicht als GPU-Sonderfall.** `RuntimeProfile`
+> (`domain`) sagt, *womit* gerechnet wird: welches Whisper-Binary und welcher
+> `Accelerator`. Dieselbe Wahl trennt später CPU-Windows von CUDA-Windows
+> (`WINDOWS-PORTABILITAET.md`, E1/E4) und könnte Vulkan aufnehmen. Ein `if (gpu)` wäre
+> beim zweiten Mal noch einmal zu bauen gewesen.
+
+> **Die kritische Zusage ist nicht Tempo, sondern Startfähigkeit.** Ein CUDA-Binary ist
+> gegen `libcudart`/`libcublas` gelinkt und startet ohne CUDA-Laufzeit **gar nicht** —
+> der Prozess scheitert am dynamischen Linken, bevor eine Zeile Code läuft (gemessen,
+> GPU-Sondierung 3.3). Wählt die Erkennung falsch, transkribiert die App auf einer
+> FLOOR-Maschine **überhaupt nicht**. Deshalb lautet die entscheidende Frage nicht
+> „gibt es eine GPU?", sondern **„startet dieses Binary hier?"** — beantwortet, indem es
+> mit `--help` gestartet wird. Ob dann auch eine GPU gefunden wird, klärt whisper.cpp
+> selbst und fällt intern sauber auf CPU zurück.
+>
+> Reihenfolge der Erkennung: CUDA-Binary konfiguriert? → Datei vorhanden? → startet es?
+> Dreimal ja ⇒ `cuda`, sonst `cpuOnly`. Jeder Ausgang trägt einen **Grund** mit
+> (`RuntimeProfile.reason`), der im Diagnose-Panel steht.
+
+> **`-ng` ist die zweite Hälfte der Zusage.** `cpuOnly` erzeugt es **immer** — auch für
+> das CPU-Binary, wo es folgenlos ist. Grund: `use gpu` steht in whisper.cpp per
+> Voreinstellung auf 1; ohne das Flag wäre „CPU-only" eine Hoffnung. Mit
+> `ECHONOTE_FORCE_CPU=1` (bzw. `EchoNoteConfig.forceCpu`) bleiben FLOOR-Messungen auf
+> dieser Maschine ehrlich messbar (O2 der Windows-Landkarte).
+
+> **Invariante 1 auf der GPU — geprüft, unverändert gültig:** Das LLM bleibt CPU-only
+> (`-ngl 0` in `llama_runner.dart:56`, bewusst nicht angefasst). Whisper auf der GPU
+> belegt ~2,4 GB **VRAM**, das 7B-Modell ~7,5 GB **RAM** — sie konkurrieren also nicht
+> mehr um dieselbe Ressource, und der RAM-Druck sinkt sogar. Die Modell-Sperre
+> serialisiert weiterhin beide Läufe; sie wird durch die Beschleunigerwahl nicht
+> umgangen. **Offen bleibt:** `readMemory()` liest `/proc` und misst RAM, nicht VRAM.
+> Eine VRAM-Messung wird erst gebraucht, wenn auch das LLM auf die GPU soll — dann ist
+> die Invariante neu zu belegen.
+
+> **Mutationsproben (alle rot, danach zurückgesetzt):**
+> - Startprüfung übersprungen → CUDA würde auf einer Nicht-NVIDIA-Maschine gewählt:
+>   **2 Tests rot** (genau der FLOOR-Bruch-Fall)
+> - `-ng` entfällt → „cpuOnly erzeugt -ng" rot
+> - `forceCpu` wirkungslos → Messschalter-Test rot
+
+> **Abnahme (real, auf dieser Maschine, RTX 4080):**
+> - Erkennung wählt das CUDA-Binary: `GPU (CUDA) — CUDA-Binary startfähig`. ✅
+> - Beide Wege durch die **echte DI** über echtes Audio (20 s):
+>   GPU **1 059 ms**, erzwungene CPU **7 781 ms** — Faktor **7,3** auf dem kurzen
+>   Ausschnitt (auf 10 min: Faktor 21, RTF 0,0162 gegen 0,335). Beide liefern
+>   3 Sätze. ✅
+> - FLOOR-Simulation (Startprüfung schlägt fehl): CPU-Binary, `cpuOnly`. ✅
+> - Der Runner bekommt Binary **und** Beschleuniger aus dem Profil; die Guardrails
+>   (`-nth`, `-lpt`, `-et`, `-ml`, `-sow`, `--vad`) sind zwischen CPU und GPU
+>   **identisch** — geprüft. ✅
+
 ---
 
 ## Abhängigkeitsgraph (kurz)

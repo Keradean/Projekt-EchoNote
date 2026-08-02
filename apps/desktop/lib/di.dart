@@ -195,10 +195,32 @@ String _dateLabel(DateTime d) {
 // Transkription + Modell-Lifecycle (M3)
 // ---------------------------------------------------------------------------
 
+/// Welches Whisper-Binary zu dieser Maschine passt — **einmal** bestimmt.
+///
+/// Bewusst allgemein und nicht als GPU-Sonderfall: Dieselbe Wahl trennt später
+/// CPU-Windows von CUDA-Windows (`docs/architecture/WINDOWS-PORTABILITAET.md`,
+/// E1/E4). Deshalb ein Profil und kein `if`.
+///
+/// Die Prüfung ist synchron (`Process.runSync` auf `--help`) und kostet einige
+/// Millisekunden. Sie läuft beim ersten Zugriff, nicht beim Programmstart —
+/// wer nie transkribiert, zahlt sie nie.
+final runtimeProfileProvider = Provider<RuntimeProfile>((ref) {
+  final config = ref.watch(configProvider);
+  return WhisperRuntimeProbe(
+    cpuBinary: config.whisperBinary,
+    cudaBinary: config.whisperCudaBinary,
+    forceCpu: config.forceCpu,
+  ).choose();
+});
+
 final whisperRunnerProvider = Provider<WhisperRunner>((ref) {
   final config = ref.watch(configProvider);
+  final profile = ref.watch(runtimeProfileProvider);
   return WhisperCliRunner(WhisperOptions(
-    binaryPath: config.whisperBinary,
+    // Aus dem Profil, nicht aus der Konfiguration: Welches Binary hier steht,
+    // hat die Erkennung entschieden.
+    binaryPath: profile.whisperBinary,
+    accelerator: profile.accelerator,
     modelPath: config.whisperModel,
     // Fehlt das VAD-Modell, bleibt nur der Schwellen-Schutz — dann können
     // Stille-Passagen weiterhin Phantomtext erzeugen.
@@ -328,6 +350,32 @@ final projectEraserProvider = Provider<ProjectEraser>((ref) =>
       transcripts: ref.watch(transcriptRepositoryProvider),
       summaries: ref.watch(summaryRepositoryProvider),
     ));
+
+/// Verschiebt eine Aufnahme in ein anderes Projekt (5.3).
+///
+/// **Ein Feld, sonst nichts.** Die Projektzugehörigkeit steht ausschließlich in
+/// `recordings.project_id`; alles darunter — Segmente, Sätze, Zusammenfassung,
+/// Belegkette — hängt an der Aufnahme-ID, nicht am Projekt. Der Audio-Ordner
+/// heißt nach der Aufnahme (`audioDirFor`), nicht nach dem Projekt.
+///
+/// Deshalb wird hier **keine Datei angefasst und keine Zeitachse berührt**. Ein
+/// Verschieben, das Dateien umkopierte, müsste anschließend die Segmentpfade
+/// nachziehen — und jeder dabei übersehene Pfad wäre ein Beleg, der ins Leere
+/// zeigt. Das ist der teuerste Fehler, den dieses Programm machen könnte.
+///
+/// Der Zielprojekt-Fremdschlüssel prüft selbst, ob es das Projekt gibt: Ein
+/// Verschieben ins Nichts scheitert, statt eine Waise zu erzeugen.
+final moveRecordingProvider =
+    Provider<Future<Result<Recording>> Function(Recording, ProjectId)>((ref) {
+  final repo = ref.watch(recordingRepositoryProvider);
+  return (recording, target) async {
+    if (recording.projectId == target) return Ok(recording);
+    final moved = recording.copyWith(projectId: target);
+    final saved = await repo.upsert(moved);
+    if (saved case Err(:final error)) return Err(error);
+    return Ok(moved);
+  };
+});
 
 /// Löschen **einer** Aufnahme (5.2) — derselbe Weg wie beim Projekt.
 ///

@@ -16,6 +16,7 @@ import 'src/grounding.dart';
 export 'package:echonote_common/echonote_common.dart';
 export 'src/audio_locator.dart';
 export 'src/grounding.dart';
+export 'src/runtime_profile.dart';
 export 'src/timecode.dart';
 
 // ===========================================================================

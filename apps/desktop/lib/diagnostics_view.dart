@@ -10,6 +10,7 @@ import 'package:echonote_transcription/echonote_transcription.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'di.dart';
 import 'diagnostics.dart';
 import 'transcription_run.dart';
 
@@ -21,6 +22,7 @@ class DiagnosticsPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(transcriptionDiagnosisProvider(recordingId));
     final run = ref.watch(transcriptionRunProvider);
+    final profil = ref.watch(runtimeProfileProvider);
 
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -64,6 +66,10 @@ class DiagnosticsPanel extends ConsumerWidget {
                 'Modell',
                 d.models.isEmpty ? 'noch nichts transkribiert' : d.models.join(', ')
               ),
+              // Worauf gerechnet wird, gehört neben das Modell: Ohne diese
+              // Zeile ist eine überraschende Laufzeit nicht einzuordnen — und
+              // eine FLOOR-Messung nicht von einer GPU-Messung zu unterscheiden.
+              ('Gerechnet auf', '${profil.label} — ${profil.reason}'),
               ('Fehlversuche', '${d.attempts}'),
               if (d.failed > 0)
                 ('endgültig gescheitert', '${d.failed} Segment(e)'),

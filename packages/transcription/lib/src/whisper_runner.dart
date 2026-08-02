@@ -8,6 +8,8 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:echonote_domain/echonote_domain.dart';
+
 /// Liefert die rohe JSON-Ausgabe von whisper.cpp für eine Audiodatei.
 abstract interface class WhisperRunner {
   Future<Map<String, dynamic>> run({
@@ -29,6 +31,7 @@ final class WhisperOptions {
     this.entropyThreshold = 2.4,
     this.vadModelPath,
     this.maxSegmentChars = 60,
+    this.accelerator = Accelerator.cpuOnly,
   });
 
   final String binaryPath;
@@ -62,6 +65,14 @@ final class WhisperOptions {
   /// v1-Default **60**: halbiert die Sprung-Unschärfe und trennt (mit `-sow`) an
   /// Wortgrenzen sogar natürlicher als 90, wo Waisen-Fragmente entstehen.
   final int maxSegmentChars;
+
+  /// Worauf gerechnet wird.
+  ///
+  /// Steuert **nur** das eine Argument `-ng`; das passende Binary wählt
+  /// `WhisperRuntimeProbe`. Voreinstellung ist `cpuOnly`, damit ein Aufrufer,
+  /// der sich um nichts kümmert, das FLOOR-Verhalten bekommt und nicht
+  /// versehentlich eine GPU belegt.
+  final Accelerator accelerator;
 }
 
 /// Produktiver Runner: startet `whisper-cli` als Subprozess (CPU-only).
@@ -97,25 +108,13 @@ final class WhisperCliRunner implements WhisperRunner {
             options.ffmpegPath, [audioPath], '${decoded.stderr}', decoded.exitCode);
       }
 
-      final args = <String>[
-        '-m', options.modelPath,
-        '-f', wavPath,
-        '-l', language,
-        '-t', '${options.threads}',
-        '-ojf', // JSON inkl. Token-Wahrscheinlichkeiten
-        '-of', outBase,
-        '-nth', '${options.noSpeechThreshold}',
-        '-lpt', '${options.logprobThreshold}',
-        '-et', '${options.entropyThreshold}',
-        if (options.maxSegmentChars > 0) ...[
-          '-ml', '${options.maxSegmentChars}',
-          '-sow', // an Wortgrenzen trennen, nicht mitten im Wort
-        ],
-        if (vad && options.vadModelPath != null) ...[
-          '--vad',
-          '-vm', options.vadModelPath!,
-        ],
-      ];
+      final args = buildWhisperArgs(
+        options: options,
+        wavPath: wavPath,
+        outBase: outBase,
+        language: language,
+        vad: vad,
+      );
       final r = await Process.run(options.binaryPath, args);
       if (r.exitCode != 0) {
         throw ProcessException(
@@ -131,3 +130,42 @@ final class WhisperCliRunner implements WhisperRunner {
     }
   }
 }
+
+/// Baut die Argumentliste für `whisper-cli`.
+///
+/// **Als freie Funktion, damit sie prüfbar ist.** In dieser Liste stecken die
+/// Anti-Halluzinations-Schwellen (`-nth`, `-lpt`, `-et`), die Beleg-Granularität
+/// (`-ml`/`-sow`) und seit der GPU-Sondierung auch die Zusage „rechnet wirklich
+/// auf der CPU" (`-ng`). Wer sie nur im Subprozessaufruf zusammensetzt, kann
+/// keine davon prüfen, ohne ein echtes Modell zu laden.
+List<String> buildWhisperArgs({
+  required WhisperOptions options,
+  required String wavPath,
+  required String outBase,
+  required String language,
+  required bool vad,
+}) =>
+    <String>[
+      '-m', options.modelPath,
+      '-f', wavPath,
+      '-l', language,
+      '-t', '${options.threads}',
+      '-ojf', // JSON inkl. Token-Wahrscheinlichkeiten
+      '-of', outBase,
+      '-nth', '${options.noSpeechThreshold}',
+      '-lpt', '${options.logprobThreshold}',
+      '-et', '${options.entropyThreshold}',
+      if (options.maxSegmentChars > 0) ...[
+        '-ml', '${options.maxSegmentChars}',
+        '-sow', // an Wortgrenzen trennen, nicht mitten im Wort
+      ],
+      if (vad && options.vadModelPath != null) ...[
+        '--vad',
+        '-vm', options.vadModelPath!,
+      ],
+      // Ausdrückliches Abschalten statt bloßem Nichtstun: Ein Binary MIT
+      // GPU-Backend nimmt die GPU von selbst, `use gpu` steht per
+      // Voreinstellung auf 1. Ohne dieses Flag wäre „CPU-only" eine Hoffnung
+      // und keine Zusage — und FLOOR-Messungen liefen still auf der GPU.
+      if (options.accelerator == Accelerator.cpuOnly) '-ng',
+    ];

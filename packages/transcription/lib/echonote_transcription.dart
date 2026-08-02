@@ -7,6 +7,7 @@ export 'src/repetition_guard.dart';
 export 'src/transcription_engine.dart';
 export 'src/transcription_queue.dart';
 export 'src/whisper_json.dart';
+export 'src/runtime_probe.dart';
 export 'src/whisper_runner.dart';
 
 import 'package:echonote_domain/echonote_domain.dart';
