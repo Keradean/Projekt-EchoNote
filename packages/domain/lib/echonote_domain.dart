@@ -15,6 +15,7 @@ import 'src/grounding.dart';
 // (Result/Ok/Err, AppError, ErrorCodes, IDs, Logging) ohne Zusatzimport haben.
 export 'package:echonote_common/echonote_common.dart';
 export 'src/audio_locator.dart';
+export 'src/chat.dart';
 export 'src/grounding.dart';
 export 'src/retrieval.dart';
 export 'src/runtime_profile.dart';

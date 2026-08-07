@@ -224,3 +224,84 @@ List<RawClaim> parseClaims(String output) {
     return const [];
   }
 }
+
+// ===========================================================================
+// Chat (RAG): dieselbe Struktur, aber „keine Aussage" ist erlaubt
+// ===========================================================================
+
+/// Wie [claimGrammar], mit **einem** entscheidenden Unterschied: Die Liste darf
+/// **leer** sein.
+///
+/// Bei der Zusammenfassung ist die Untergrenze von eins richtig — ein Abschnitt
+/// Transkript gibt immer etwas her. Bei einer Frage ist sie falsch und
+/// gefährlich: Sie zwänge das Modell, etwas zu schreiben, auch wenn die
+/// Fundstellen die Frage nicht beantworten. Genau dort entstehen Halluzinationen.
+///
+/// Die Obergrenze ist niedriger als bei der Zusammenfassung (4 statt 8): Eine
+/// Antwort auf eine konkrete Frage besteht aus wenigen Aussagen; mehr klingt
+/// nach Zusammenfassung und lädt zum Auffüllen ein.
+const chatGrammar = '''
+root     ::= "{\\"aussagen\\":[" claims "]}"
+claims   ::= (claim ("," claim){0,3})?
+claim    ::= "{\\"text\\":\\"" text "\\",\\"quellen\\":[" nums "]}"
+text     ::= [^"\\\\\\n\\r\\t]+
+nums     ::= num ("," num){0,9}
+num      ::= [1-9] [0-9]*
+''';
+
+/// Baut den Prompt für eine Frage an die Fundstellen.
+///
+/// Die Sätze sind **fundstellen-lokal** ab 1 nummeriert, wie beim Chunking in
+/// M6b — die Rückabbildung auf die echten Sätze macht der Code, nicht das
+/// Modell.
+String buildChatPrompt({
+  required String question,
+  required List<TranscriptSentence> passages,
+}) {
+  final body = StringBuffer();
+  for (var i = 0; i < passages.length; i++) {
+    body.writeln('[${i + 1}] ${passages[i].text}');
+  }
+  return '''
+Beantworte die FRAGE ausschliesslich aus den nummerierten SAETZEN unten.
+
+Jede Aussage MUSS im Feld "quellen" die Nummern der Saetze angeben, aus denen
+sie stammt. Verwende ausschliesslich Informationen aus diesen Saetzen.
+
+Beantworten die Saetze die Frage, gib mindestens eine Aussage an.
+Beantworten sie die Frage NICHT, gib keine Aussage an — eine leere
+Aussagenliste ist erlaubt und dann die richtige Antwort.
+
+WICHTIG: Das Feld "text" enthaelt NUR die Aussage selbst. Schreibe dort KEINE
+Satznummern und keine Hinweise wie "(Saetze 4, 6)".
+
+FRAGE: $question
+
+SAETZE:
+$body''';
+}
+
+/// Liest die Modellausgabe **einer Chat-Antwort**.
+///
+/// Unterschied zu [parseClaimsResult] an genau einer Stelle: Die **leere**
+/// Aussagenliste `{"aussagen":[]}` ist hier ein **gültiges Ergebnis**, kein
+/// Fehler. Sie ist die Art, auf die das Modell „ich finde dazu nichts" sagen
+/// kann — von `chatGrammar` ausdrücklich erlaubt und im Prompt ausdrücklich
+/// verlangt.
+///
+/// Ohne diese Unterscheidung würde die ehrlichste aller Antworten als
+/// unbrauchbare Ausgabe gemeldet — und der Chat hätte genau den Anreiz, den er
+/// nicht haben darf: lieber etwas schreiben als nichts.
+ParsedClaims parseChatClaims(String output) {
+  // Reihenfolge mit Absicht: **erst** nach echten Aussagen sehen, dann nach der
+  // leeren Liste. Andersherum gewinnt jedes `{"aussagen":[]}`, das zufaellig im
+  // Text steht — und llama-cli gibt den Prompt mit aus. Ein Beispiel-JSON in
+  // der Anweisung wuerde so die echte Antwort verschlucken; genau das ist beim
+  // ersten Real-Lauf passiert. Deshalb steht im Prompt auch kein JSON mehr.
+  final claims = parseClaims(output);
+  if (claims.isNotEmpty) return ParsedClaims.ok(claims);
+  if (RegExp(r'\{"aussagen"\s*:\s*\[\s*\]\s*\}').hasMatch(output)) {
+    return const ParsedClaims.ok([]);
+  }
+  return parseClaimsResult(output);
+}
